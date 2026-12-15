@@ -1,4 +1,5 @@
-# Local HTML experiment. Only these four assets can be opened.
+# Only the four local routes can reach the fixture loader. The web reader
+# also uses Route for link hit testing and history.
 # No path supplied by a document reaches File.open.
 import Base
 import ../reader/Article.bend as A
@@ -8,6 +9,7 @@ type Route is Data:
   Dawn{}
   Market{}
   Cinema{}
+  Web{url: String}
 
 def file(route: Route) -> String:
   match route:
@@ -19,6 +21,8 @@ def file(route: Route) -> String:
       "feira.html"
     case Cinema{}:
       "cinema.html"
+    case Web{url}:
+      ""
 
 def resolve(s: String) -> Maybe<&2, Route>:
   match s:
@@ -34,7 +38,11 @@ def resolve(s: String) -> Maybe<&2, Route>:
       None{}
 
 def same(a: Route, b: Route) -> Bool:
-  String.eq(file(a), file(b))
+  match a b:
+    case Web{x} Web{y}:
+      String.eq(x,y)
+    case x y:
+      String.eq(file(x),file(y))
 
 type Item is Data:
   TextBlock{block: A.Block}
@@ -119,8 +127,15 @@ def close(pair: File & Result<&1,&1,U32 & String,String>) -> IO(List<&2, Item>):
     raw : String <- IO.pass(String,r)
     require(parse(raw))
 
-def load(dir: String, route: Route) -> IO(List<&2, Item>):
+def local(dir: String, route: Route) -> IO(List<&2, Item>):
   do IO<List<&2, Item>>:
     handle : File <- IO.try(File,File.open(path(dir,route),"r"))
     pair : File & Result<&1,&1,U32 & String,String> <- File.read(handle,65536)
     close(pair)
+
+def load(dir: String, route: Route) -> IO(List<&2, Item>):
+  match route:
+    case Web{url}:
+      IO.die(List<&2,Item>,1,"Web addresses are never local files")
+    case fixture:
+      local(dir,fixture)
