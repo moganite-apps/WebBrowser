@@ -4,6 +4,8 @@
 
 The earlier [450 and 477 ms openings](BINNING.md) have no internal timestamps. The candidate does not run before the first submission. In the follow-up, both modes showed spikes after a pause, including 990 and 1,012 ms with the original renderer. The strongest association was with the first pixel pass when Metal was enabled.
 
+The [Metal follow-up](METAL.md) reproduces the wait without a window and measures the effect of shared buffer size from process launch through first focus.
+
 ## Paired launches
 
 [Opening](Opening.bend) uses one executable and an identical instrumented first frame. Each pair starts a fresh process after at least 12 seconds without the test window, then another immediately after exit. The first mode alternates in balanced blocks. Each mode has equal representation in each slot. The machine stayed running throughout.

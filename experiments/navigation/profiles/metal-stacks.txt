@@ -1,0 +1,12 @@
+gpu=on
+flat 10 24 247 2 3
+162 -[_MTLCommandBuffer waitUntilCompleted]  (in Metal)
+160 -[_MTLCommandQueue _submitAvailableCommandBuffers]  (in Metal)
+159 IOGPUCommandQueueSubmitCommandBuffers  (in IOGPU)
+159 iokit_user_client_trap  (in IOKit)
+gpu=512MB
+flat 10 26 33 9 6
+13 -[_MTLCommandBuffer waitUntilCompleted]  (in Metal)
+1 -[_MTLCommandQueue _submitAvailableCommandBuffers]  (in Metal)
+1 IOGPUCommandQueueSubmitCommandBuffers  (in IOGPU)
+1 iokit_user_client_trap  (in IOKit)
