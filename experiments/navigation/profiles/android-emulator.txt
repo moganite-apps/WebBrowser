@@ -1,0 +1,45 @@
+Initial build, 4 KiB ELF alignment
+original 720x1440 workers=2
+first_image_ms=70 focus_ms=26
+frames=44 sample=577323758
+draw_ms sum=4278 mean=97.22727 p50=93 p95=172 max=264 ge50=39
+input_to_image_ms sum=4825 mean=109.65909 p50=104 p95=197 max=274 ge50=41
+bins 720x1440 workers=2
+first_image_ms=98 focus_ms=33
+frames=44 sample=577323758
+draw_ms sum=3343 mean=75.97727 p50=74 p95=120 max=193 ge50=35
+input_to_image_ms sum=3953 mean=89.84091 p50=88 p95=134 max=219 ge50=38
+bins 720x1440 workers=2
+first_image_ms=136 focus_ms=39
+frames=44 sample=577323758
+draw_ms sum=3388 mean=77 p50=65 p95=149 max=197 ge50=31
+input_to_image_ms sum=4017 mean=91.295456 p50=81 p95=160 max=206 ge50=37
+original 720x1440 workers=2
+first_image_ms=51 focus_ms=17
+frames=44 sample=577323758
+draw_ms sum=4840 mean=110 p50=77 p95=271 max=318 ge50=35
+input_to_image_ms sum=5563 mean=126.431816 p50=92 p95=304 max=328 ge50=38
+Packaged build, 16 KiB ELF alignment
+check 720x1440 workers=2
+first_image_ms=190 focus_ms=49
+PASS navigation=22 differing_pixels=0
+original 720x1440 workers=2
+first_image_ms=94 focus_ms=39
+frames=44 sample=577323758
+draw_ms sum=5678 mean=129.04546 p50=94 p95=296 max=367 ge50=38
+input_to_image_ms sum=6472 mean=147.09091 p50=110 p95=354 max=397 ge50=42
+bins 720x1440 workers=2
+first_image_ms=58 focus_ms=19
+frames=44 sample=577323758
+draw_ms sum=4818 mean=109.5 p50=85 p95=245 max=488 ge50=35
+input_to_image_ms sum=5995 mean=136.25 p50=99 p95=323 max=652 ge50=40
+bins 720x1440 workers=2
+first_image_ms=214 focus_ms=61
+frames=44 sample=577323758
+draw_ms sum=9225 mean=209.65909 p50=179 p95=389 max=489 ge50=44
+input_to_image_ms sum=11109 mean=252.47728 p50=205 p95=450 max=576 ge50=44
+original 720x1440 workers=2
+first_image_ms=342 focus_ms=39
+frames=44 sample=577323758
+draw_ms sum=6379 mean=144.97728 p50=129 p95=273 max=365 ge50=44
+input_to_image_ms sum=7432 mean=168.90909 p50=145 p95=320 max=429 ge50=44
