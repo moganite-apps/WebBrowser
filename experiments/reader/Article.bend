@@ -87,8 +87,11 @@ def close(pair: File & Result<&1, &1, U32 & String, String>) -> IO(List<&2, Bloc
     text : String <- IO.pass(String, r)
     require(parse(text))
 
-def load() -> IO(List<&2, Block>):
+def read(path: String) -> IO(List<&2, Block>):
   do IO<List<&2, Block>>:
-    file : File <- IO.try(File, File.open("experiments/reader/article.html", "r"))
+    file : File <- IO.try(File, File.open(path, "r"))
     pair : File & Result<&1, &1, U32 & String, String> <- File.read(file, 65536)
     close(pair)
+
+def load() -> IO(List<&2, Block>):
+  read("experiments/reader/article.html")

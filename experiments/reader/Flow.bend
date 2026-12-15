@@ -7,11 +7,14 @@ import ../../../UniiBots/native/window/Text.bend as T
 type Fonts is Data:
   Fonts{regular: F.Face, bold: F.Face}
 
-def fonts() -> IO(Fonts):
+def load_fonts(+dir: String) -> IO(Fonts):
   do IO<Fonts>:
-    normal : F.Face <- F.Face.load("../UniiBots/native/window/fonts/Inter-Regular.ttf")
-    bold : F.Face <- F.Face.load("../UniiBots/native/window/fonts/Inter-SemiBold.ttf")
+    normal : F.Face <- F.Face.load(dir ++ "Inter-Regular.ttf")
+    bold : F.Face <- F.Face.load(dir ++ "Inter-SemiBold.ttf")
     return Fonts{normal, bold}
+
+def fonts() -> IO(Fonts):
+  load_fonts("../UniiBots/native/window/fonts/")
 
 type Style is Data:
   Style{face: F.Face, size: F32, height: U32, before: U32, red: F32, green: F32, blue: F32}
