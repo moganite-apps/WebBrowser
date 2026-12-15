@@ -1,0 +1,123 @@
+import Base
+import ./Declarations.bend as D
+
+type Node is Data:
+  Node{tag: String, id: String, classes: List<&2,String>}
+
+type Part is Data:
+  Part{tag: String, id: String, class_name: String}
+
+type Rule is Data:
+  Rule{selector: List<&2,Part>, rank: U32, props: List<&2,D.Prop>}
+
+# Strip comments and normalize CSS whitespace. Skip unsupported nested
+# blocks whole so @media rules cannot leak into the unconditional cascade.
+def scan(s: String, comment: Bool, +level: U32, rev: String) -> String:
+  match s comment:
+    case SNil{} _: String.reverse(rev)
+    case SCon{'/',SCon{'*',t}} False{}: scan(t,True{},level,rev)
+    case SCon{'*',SCon{'/',t}} True{}: scan(t,False{},level,rev)
+    case SCon{c,t} True{}: scan(t,True{},level,rev)
+    case SCon{'{',t} False{}:
+      scan(t,False{},(level + 1 : U32),SCon{'{',rev})
+    case SCon{'}',t} False{}:
+      scan(t,False{},(U32.max(1,level) - 1 : U32),SCon{Bool.pick(Char,(level > 1 : U32),' ','}' ),rev})
+    case SCon{+c,t} False{}:
+      scan(t,False{},level,SCon{Bool.pick(Char,Char.is_space(c),' ',c),rev})
+
+def split(xs: List<&2,String>, id: Bool) -> Part:
+  match xs id:
+    case tag <> Nil{} _: Part{String.to_lower(tag),"",""}
+    case tag <> v <> Nil{} True{}: Part{String.to_lower(tag),v,""}
+    case tag <> v <> Nil{} False{}: Part{String.to_lower(tag),"",v}
+    case _ _: Part{"!","",""}
+
+def part(+s: String) -> Part:
+  +id = String.contains(s,"#")
+  split(String.split(s,Bool.pick(Char,id,'#','.')),id)
+
+def score(xs: List<&2,Part>, +n: U32) -> U32:
+  match xs:
+    case Nil{}: n
+    case Part{+tag,id,c} <> rest:
+      +a = Bool.pick(U32,String.is_empty(tag) || String.eq(tag,"*"),0,1)
+      b = Bool.pick(U32,String.is_empty(c),0,16)
+      d = Bool.pick(U32,String.is_empty(id),0,256)
+      score(rest,(n + a + b + d : U32))
+
+def parts(xs: List<&2,String>, acc: List<&2,Part>) -> List<&2,Part>:
+  match xs:
+    case Nil{}: acc
+    case token <> tail: parts(tail,part(token) <> acc)
+
+def group(xs: List<&2,String>, +props: List<&2,D.Prop>, +acc: List<&2,Rule>) -> List<&2,Rule>:
+  match xs:
+    case Nil{}: acc
+    case +selector <> tail:
+      +path = parts(D.words(String.take(selector,128n)),[])
+      valid = Nat.is_le(String.length(selector),128n) && Nat.is_le(List.length(&2,Part,path),4n)
+        && Bool.not(String.contains(selector,"@") || String.contains(selector,":") || String.contains(selector,"[") || String.contains(selector,">"))
+      group(tail,props,Bool.pick(List<&2,Rule>,valid,Rule{path,score(path,0),props} <> acc,acc))
+
+def block(xs: List<&2,String>, acc: List<&2,Rule>) -> List<&2,Rule>:
+  match xs:
+    case names <> body <> Nil{}:
+      group(List.take(&2,String,String.split(names,','),8n),D.parse(body),acc)
+    case _: acc
+
+def rules(xs: List<&2,String>, acc: List<&2,Rule>) -> List<&2,Rule>:
+  match xs:
+    case Nil{}: acc
+    case s <> rest: rules(rest,block(String.split(s,'{'),acc))
+
+def higher(a: Rule, b: Rule) -> Bool:
+  Rule{p,x,d} = a
+  Rule{q,y,e} = b
+  (x >= y : U32)
+
+def parse(s: String) -> List<&2,Rule>:
+  +text = scan(String.take(s,32768n),False{},0,"")
+  blocks = List.take(&2,String,String.split(text,'}'),128n)
+  List.sort(~Rule,~higher,List.take(&2,Rule,rules(blocks,[]),192n))
+
+def fits(p: Part, n: Node) -> Bool:
+  Part{+t,+i,+c} = p
+  Node{tag,id,classes} = n
+  +universal = String.eq(t,"*")
+  (universal || String.eq(t,tag) || String.is_empty(t))
+    && (String.is_empty(i) || String.eq(i,id))
+    && (String.is_empty(c) || List.contains(~String,~String.eq,classes,c))
+    && Bool.not(String.is_empty(t) && String.is_empty(i) && String.is_empty(c))
+
+def ancestors(xs: List<&2,Node>, +parts: List<&2,Part>) -> Bool:
+  match xs parts:
+    case _ Nil{}: True{}
+    case Nil{} _: False{}
+    case n <> tail +p <> +rest:
+      ancestors(tail,Bool.pick(List<&2,Part>,fits(p,n),rest,p <> rest))
+
+def matches(ps: List<&2,Part>, ns: List<&2,Node>) -> Bool:
+  match ps ns:
+    case p <> parts n <> tail: fits(p,n) && ancestors(tail,parts)
+    case _ _: False{}
+
+def collect(xs: List<&2,Rule>, +path: List<&2,Node>) -> List<&2,D.Prop>:
+  match xs:
+    case Nil{}: []
+    case Rule{ps,rank,props} <> tail:
+      here = Bool.pick(List<&2,D.Prop>,matches(ps,path),props,[])
+      List.append(&2,D.Prop,here,collect(tail,path))
+
+# Rules are ordered by specificity, then newest first. The inline group
+# comes first. An important declaration beats every normal declaration.
+def winner(xs: List<&2,D.Prop>, +key: String, +best: U32, +priority: U32) -> U32:
+  match xs priority:
+    case _ 2: best
+    case Nil{} _: best
+    case D.Prop{k,v,i} <> tail +rank:
+      +score = (1 + Bool.to_u32(i) : U32)
+      +use = (score > rank : U32) && String.eq(k,key)
+      winner(tail,key,Bool.pick(U32,use,v,best),Bool.pick(U32,use,score,rank))
+
+def get(xs: List<&2,D.Prop>, key: String, fallback: U32) -> U32:
+  winner(xs,key,fallback,0)
