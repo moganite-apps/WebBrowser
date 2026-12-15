@@ -1,0 +1,414 @@
+# Bend Browser — Product Vision & Technical Direction
+
+## 1. Project Vision
+
+- The project is an independent, open-source web browser built with Bend.
+- The browser is designed around performance, web compatibility, privacy, accessibility, and hardware efficiency.
+- Performance is a fundamental architectural principle from the first day of development.
+- The browser aims to democratize access to a fast and modern web experience, regardless of the user's hardware or purchasing power.
+- The long-term ambition is to establish a competitive alternative to mainstream web browsers.
+- The project serves as a real-world demonstration of Bend as a general-purpose programming language.
+- The project's guiding principle is that a faster web should not require better hardware.
+
+## 2. Bend-First Development
+
+- Bend is the primary implementation language across the entire browser.
+- The browser's architecture, core systems, rendering engine, interface, and supporting infrastructure should be implemented in Bend wherever technically achievable.
+- Native Bend implementations take priority over external implementations.
+- External dependencies require explicit technical justification.
+- Existing open-source projects serve as technical references rather than automatic architectural dependencies.
+- Missing language capabilities become development requirements for Bend.
+- Language limitations are addressed through upstream contributions and pull requests.
+- Improvements to Bend should provide general-purpose value beyond the browser project.
+- The project avoids introducing feature flags and browser-specific compiler flags as architectural workarounds.
+- Technical limitations are addressed through proper language, compiler, runtime, or standard library improvements.
+- The browser evolves alongside the Bend ecosystem.
+- Bend is the technological foundation of the product rather than its primary consumer-facing selling point.
+
+## 3. Performance-First Architecture
+
+- Performance is treated as a design constraint rather than a post-production optimization process.
+- Every architectural decision considers execution time, memory consumption, energy efficiency, and computational overhead.
+- The browser prioritizes fast startup times.
+- The browser prioritizes fast page loading and rendering.
+- The browser prioritizes low interaction latency.
+- The browser maintains responsiveness under demanding workloads.
+- Background processes consume minimal resources.
+- Inactive tabs release unnecessary computational resources.
+- The browser avoids unnecessary processing, dependencies, and architectural complexity.
+- Performance budgets are established for every major subsystem.
+- Performance regressions are detected through automated testing.
+- Performance improvements are validated through reproducible benchmarks.
+- Chromium serves as a primary performance baseline.
+- Performance superiority remains a measurable engineering objective rather than an assumed consequence of using Bend.
+
+## 4. Parallel Computing
+
+- Parallel computation is a foundational characteristic of the browser architecture.
+- The project explores the advantages of Bend's parallel programming model across browser subsystems.
+- Independent computational tasks are parallelized wherever measurable benefits exist.
+- Parallel execution adapts dynamically to available hardware resources.
+- Sequential execution remains appropriate for workloads that do not benefit from parallelism.
+- The architecture minimizes synchronization overhead and unnecessary data transfers.
+- CPU and GPU workloads are distributed according to their computational characteristics.
+- The browser respects execution-order requirements defined by web standards.
+
+Parallel computing research includes:
+
+- HTML parsing.
+- CSS parsing and style computation.
+- DOM processing.
+- Layout computation.
+- Rendering and compositing.
+- Image decoding and processing.
+- Font processing.
+- SVG rendering.
+- Animation processing.
+- Content filtering.
+- Network request processing.
+- Concurrent tab management.
+- Local data indexing.
+- Cache management.
+- Document processing.
+- Background tasks.
+- JavaScript engine optimization where permitted by language semantics.
+
+## 5. Web Compatibility
+
+- Web compatibility is a non-negotiable product requirement.
+- Chrome serves as the primary reference for mainstream website compatibility.
+- The browser aims to support the existing web ecosystem without requiring developers to modify their websites.
+- The browser implements established web standards and specifications.
+- Existing websites should render and behave correctly without browser-specific adaptations.
+- Compatibility receives the same architectural priority as performance.
+- Performance improvements must preserve correct website behavior.
+- The browser avoids introducing proprietary web standards.
+- The browser supports modern web development frameworks and application architectures.
+
+Compatibility coverage includes:
+
+- HTML.
+- CSS.
+- JavaScript.
+- WebAssembly.
+- DOM APIs.
+- Modern Web APIs.
+- Responsive layouts.
+- Web fonts.
+- Icon fonts.
+- SVG graphics.
+- Canvas.
+- WebGL.
+- WebGPU.
+- Images and modern image formats.
+- Audio and video.
+- CSS animations and transitions.
+- Forms and input systems.
+- Accessibility standards.
+- Internationalization.
+- Authentication systems.
+- Cookies and browser storage.
+- Progressive Web Applications.
+- Web Workers and Service Workers.
+- Real-time communication.
+- Browser extension compatibility.
+
+Compatibility validation includes:
+
+- Web Platform Tests.
+- Test262 for JavaScript conformance.
+- WPT Dashboard.
+- Can I Use compatibility tracking.
+- Interop project benchmarks.
+- Automated visual regression testing.
+- Real-world website testing.
+- Cross-browser behavioral comparisons.
+- Accessibility testing.
+- Framework compatibility testing.
+
+The real-world compatibility test suite includes websites and applications such as Google, YouTube, GitHub, Gmail, Figma, Wikipedia, social networks, e-commerce platforms, banking websites, and applications built with React, Vue, Angular, and other major frameworks.
+
+## 6. Hardware Accessibility
+
+- The browser is designed for both modern and resource-constrained hardware.
+- Low-end devices are treated as first-class development targets.
+- Affordable Android smartphones are included in the hardware reference matrix.
+- Older desktop and laptop computers are included in the hardware reference matrix.
+- Development and testing are not limited to high-performance workstations.
+- The browser aims to deliver a usable experience on devices with limited RAM, processing power, storage, and battery capacity.
+- The browser supports efficient operation on slow and unstable internet connections.
+- The architecture adapts to available computational resources.
+- Parallel processing respects hardware limitations and energy constraints.
+- The browser aims to extend the useful lifespan of existing devices.
+- Hardware accessibility is treated as both a technical and social objective.
+
+## 7. Privacy and Content Filtering
+
+- Privacy is a native browser capability.
+- Brave serves as the primary reference for integrated privacy features.
+- The browser includes native advertisement blocking.
+- The browser includes native tracker blocking.
+- Content filtering operates independently of third-party browser extensions.
+- Advertisement blocking contributes to lower network usage, memory consumption, and computational overhead.
+- Filtering occurs as early as practical within the request-processing pipeline.
+- Users retain control over content-filtering behavior.
+- Privacy features preserve legitimate website functionality.
+- User data collection is minimized.
+- Telemetry is transparent and optional.
+- User browsing data remains under user control.
+- The browser avoids business models dependent on invasive advertising or personal data collection.
+
+## 8. Security
+
+- Security is a foundational architectural requirement.
+- Web content is treated as untrusted by default.
+- Browser subsystems implement appropriate isolation boundaries.
+- Website execution environments are sandboxed.
+- Cross-origin security policies are enforced.
+- Browser permissions are explicit and transparent.
+- Sensitive user information is protected.
+- Memory safety is prioritized throughout the architecture.
+- Security-critical components receive dedicated testing and review.
+- Automated fuzz testing is incorporated into development.
+- Security vulnerabilities receive timely fixes.
+- The open-source development model supports independent security review.
+- Parallel execution preserves all required security boundaries.
+
+## 9. User Experience
+
+- The browser provides a modern, minimal, and responsive interface.
+- Interface performance receives the same attention as website performance.
+- The browser prioritizes clarity and usability over unnecessary visual complexity.
+- Zen Browser serves as a reference for visual experience.
+- Arc serves as a reference for interaction design.
+- Vivaldi serves as a reference for user customization.
+- Opera GX serves as a reference for computational resource management.
+- Advanced functionality remains accessible without overwhelming conventional users.
+- The browser provides transparent information about resource consumption.
+- The browser supports familiar navigation patterns.
+- The browser minimizes unnecessary background services.
+- The browser remains usable without artificial intelligence features.
+- Future intelligent features must respect the project's performance and privacy principles.
+
+## 10. Search Engine Independence
+
+- The browser and search engine are treated as independent products.
+- The browser supports multiple search providers.
+- Google Search remains available as an optional search provider.
+- Alternative search providers remain available to users.
+- Users retain control over their default search engine.
+- The project does not require the development of a proprietary search engine.
+- Search integrations preserve user choice and privacy.
+
+## 11. Technical and Product References
+
+| Reference | Research Focus |
+|---|---|
+| Google Chrome | Web compatibility and mainstream usability |
+| Chromium | Browser architecture and ecosystem compatibility |
+| Blink | Web standards implementation and rendering |
+| V8 | JavaScript execution and optimization |
+| Safari | Hardware integration and energy efficiency |
+| WebKit | Rendering architecture and mobile web compatibility |
+| Firefox | Independent browser development |
+| Gecko | Independent web engine architecture |
+| Brave | Native privacy and content filtering |
+| Zen Browser | Modern and minimal user experience |
+| Arc | Interaction design and navigation workflows |
+| Vivaldi | User customization |
+| Opera GX | Computational resource management |
+| Tor Browser | Privacy and isolation architecture |
+| Servo | Parallel browser engine architecture |
+| Ladybird | Independent browser development from the ground up |
+
+- Each reference is evaluated according to its specific technical and product strengths.
+- The project combines relevant lessons without automatically inheriting existing architectural decisions.
+- Architectural choices are justified by compatibility, performance, security, maintainability, and alignment with Bend.
+
+## 12. Target Audience and Adoption Strategy
+
+### Phase 1 — Developers and Early Adopters
+
+- The initial audience consists of developers, open-source contributors, programming language enthusiasts, and technology researchers.
+- Early adopters contribute technical feedback, compatibility reports, benchmarks, and source code.
+- The Bend community serves as an initial development and testing ecosystem.
+
+### Phase 2 — Performance and Privacy Enthusiasts
+
+- The browser expands toward users who prioritize speed, privacy, efficiency, and control.
+- Measurable performance improvements become the primary adoption argument.
+- Native advertisement blocking provides immediate practical value.
+- Advanced users contribute real-world workload testing.
+
+### Phase 3 — Hardware Accessibility
+
+- The browser expands toward users with affordable smartphones, older computers, and limited internet connectivity.
+- Mobile performance becomes a major adoption driver.
+- Low memory consumption and energy efficiency become measurable competitive advantages.
+- The browser provides value to users who cannot regularly upgrade their hardware.
+
+### Phase 4 — Mainstream Adoption
+
+- The browser targets conventional users seeking a fast, reliable, private, and accessible internet experience.
+- Technical knowledge is not required to benefit from the browser.
+- Bend remains an underlying technological advantage.
+- Compatibility, security, stability, and usability support broader adoption.
+
+## 13. Research and Development Roadmap
+
+### Stage 1 — Technical Research
+
+- Existing browser architectures are documented.
+- Every major browser subsystem is mapped.
+- Web standards and compatibility requirements are catalogued.
+- Opportunities for parallel computation are identified.
+- Bend's existing capabilities are evaluated against browser requirements.
+- Missing capabilities are converted into technical requirements.
+- Architectural alternatives are compared.
+- Initial performance and hardware baselines are established.
+
+### Stage 2 — Foundational Infrastructure
+
+- The browser's core architecture is defined.
+- Platform integration is established.
+- Networking, memory management, filesystem access, scheduling, and execution infrastructure are developed.
+- Required Bend language and runtime improvements are contributed upstream.
+- Automated testing infrastructure is established.
+- Compatibility and performance measurement begin immediately.
+- Security boundaries are incorporated into the initial architecture.
+
+### Stage 3 — Basic Web Rendering
+
+- HTML parsing is implemented.
+- CSS parsing and style computation are implemented.
+- DOM representation is implemented.
+- Layout computation is implemented.
+- Text, fonts, images, and SVG rendering are implemented.
+- Basic website navigation is established.
+- Parallel implementations are compared against sequential baselines.
+- Initial rendering benchmarks are published.
+
+### Stage 4 — Interactive Web Compatibility
+
+- JavaScript execution is implemented or integrated through a justified architectural approach.
+- DOM interaction and event handling are established.
+- Essential Web APIs are implemented.
+- Browser storage and session management are implemented.
+- Forms, authentication, and interactive applications become functional.
+- Web Platform Tests coverage expands progressively.
+- Real-world website compatibility becomes a continuous development requirement.
+
+### Stage 5 — Functional Browser Product
+
+- The browser provides tabs, navigation, history, bookmarks, downloads, and settings.
+- Native advertisement and tracker blocking are implemented.
+- Search engine selection is implemented.
+- The user interface becomes suitable for daily use.
+- Resource management capabilities are established.
+- Security and privacy controls become accessible to users.
+- Public experimental builds become available.
+
+### Stage 6 — Performance and Mobile Expansion
+
+- Performance optimization continues across all subsystems.
+- Android becomes a major target platform.
+- Low-end hardware receives dedicated optimization.
+- Battery consumption and thermal behavior are evaluated.
+- Memory consumption is optimized under real-world workloads.
+- Network efficiency is evaluated under constrained connectivity.
+- Performance results are compared against mainstream browsers on identical hardware.
+
+### Stage 7 — Production Readiness
+
+- Compatibility coverage expands toward mainstream expectations.
+- Security auditing and fuzz testing mature.
+- Crash rates and stability are continuously measured.
+- Browser update infrastructure is established.
+- Extension compatibility is expanded.
+- Accessibility and internationalization mature.
+- The project progresses toward a reliable daily-use browser.
+
+## 14. Benchmarking Strategy
+
+- Benchmarks are reproducible, transparent, and publicly documented.
+- Comparisons use identical hardware and equivalent workloads.
+- Chromium serves as the primary baseline.
+- Firefox, Safari, Brave, and other relevant browsers serve as additional baselines.
+- Desktop and mobile hardware are evaluated separately.
+- Low-end devices are included in every relevant benchmark category.
+- Synthetic benchmarks are complemented by real-world workloads.
+- Cold-start and warm-start performance are measured separately.
+- Advertisement blocking is evaluated independently from architectural performance improvements.
+- Performance results distinguish improvements attributable to Bend from improvements attributable to reduced functionality or content filtering.
+
+Primary metrics include:
+
+- Browser startup time.
+- Page loading time.
+- First Contentful Paint.
+- Largest Contentful Paint.
+- Interaction to Next Paint.
+- Rendering latency.
+- Frame consistency.
+- JavaScript execution performance.
+- CSS processing performance.
+- Layout computation time.
+- Peak RAM consumption.
+- Idle RAM consumption.
+- Memory consumption per tab.
+- CPU utilization.
+- GPU utilization.
+- Battery consumption.
+- Thermal behavior.
+- Network data consumption.
+- Storage footprint.
+- Multi-tab responsiveness.
+- Crash frequency.
+- Web standards conformance.
+- Real-world website compatibility.
+
+## 15. Open-Source Development
+
+- The browser is developed publicly under an appropriate open-source license.
+- Architectural decisions are documented.
+- Technical experiments are reproducible.
+- Performance results are published transparently.
+- Compatibility progress is publicly measurable.
+- External contributions are encouraged.
+- The project maintains clear contribution guidelines.
+- Browser-specific discoveries contribute to the evolution of Bend.
+- Upstream contributions take priority over permanent local workarounds.
+- The project avoids unnecessary fragmentation of the Bend ecosystem.
+- The browser establishes a sustainable relationship between product development and programming language research.
+
+## 16. Initial Research Deliverables
+
+- A comprehensive map of modern browser architecture.
+- A comparative analysis of existing browser implementations.
+- A subsystem-by-subsystem Bend implementation feasibility assessment.
+- A catalog of required language, compiler, runtime, and standard library improvements.
+- A prioritized list of potential upstream Bend pull requests.
+- An assessment of parallel computing opportunities across browser subsystems.
+- A proposed Bend-first browser architecture.
+- A web compatibility validation strategy.
+- A security architecture proposal.
+- A reproducible benchmarking infrastructure proposal.
+- A low-end hardware reference matrix.
+- A platform support strategy.
+- A dependency and licensing assessment.
+- A phased development roadmap.
+- A list of initial technical experiments.
+- A definition of the minimum viable browser.
+- A definition of measurable success criteria.
+
+## 17. Long-Term Objective
+
+The project establishes Bend as a viable foundation for complex, performance-critical, general-purpose software through the development of an independent web browser.
+
+The browser combines the compatibility expectations established by Chrome, the privacy philosophy demonstrated by Brave, the efficiency associated with Safari, and the modern user experience explored by Zen.
+
+Its defining technological characteristic is an architecture built around parallel computation.
+
+Its defining consumer benefit is a fast, compatible, private, and accessible web experience across different hardware capabilities.
+
+**A faster web should not require better hardware.**
