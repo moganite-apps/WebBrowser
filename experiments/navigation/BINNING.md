@@ -1,6 +1,6 @@
 # Building the cell tree in one pass
 
-**Keep the original renderer by default.** Run `Caderno bins` to try the new builder after the first frame. It cut the cost of building cells by 51% with Metal enabled and improved full-frame time. Two slow openings and a slightly higher peak RSS warrant a separate startup test before a default change.
+**The [startup follow-up](OPENING.md) enabled the new builder after the first frame at 2×.** This initial comparison cut cell-building time by 51% with Metal enabled. Two slow openings and a slightly higher peak RSS prompted the follow-up. Run `Caderno original` for the previous renderer.
 
 ## What changed
 
@@ -39,7 +39,7 @@ With [layout reuse](profiles/bins-hybrid-reuse.txt), four processes per path, th
 
 - Switching on the first frame too increased median opening by 2 ms for [reload](profiles/bins-window.txt) and 10.5 ms for [reuse](profiles/bins-reuse.txt), eight processes per path and mode. The slowest candidate draw reached 69 ms. One reload and two reuse attempts were interrupted by input. One further attempt stopped at focus in the after-opening comparison. Interrupted processes produced no complete trace.
 - [Exploratory runs](profiles/bins-pilots.txt) are separate. Lines 1–40 try parallel filtering at all levels (`after`, about 18% more CPU), 41–60 at the root only (`root`), and 61–100 an earlier single-pass implementation. Two initial opening attempts stopped at the input guard. The [1,010 ms presentation wait](profiles/bins-pilots.txt#L73) followed a 10 ms draw. The [visibility issue](../../PENDING.md) stays open.
-- Use the [navigation setup](NAVIGATION.md#reproduce). The original control was built at `bb50c62`. Timed variants used separate builds before the command-line switch was added. The same three paths are now selectable in one benchmark. The interactive default and existing profiling commands keep the original path.
+- Use the [navigation setup](NAVIGATION.md#reproduce). The original control was built at `bb50c62`. Timed variants used separate builds before the command-line switch was added. The same three paths are now selectable in one benchmark. The existing profiling commands keep the original path.
 
 ```sh
 for name in main Bench DrawCheck BinProbe BinReview; do

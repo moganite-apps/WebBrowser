@@ -97,6 +97,10 @@ def edges(+w: U32, +h: U32) -> IO(Unit):
 
 def main() -> IO(Unit):
   do IO<Unit>:
+    Q.assert(Bool.not(P.enabled(P.desktop(P.AfterOpen{},1),False{}))
+      && Bool.not(P.enabled(P.desktop(P.AfterOpen{},2),True{}))
+      && P.enabled(P.desktop(P.AfterOpen{},2),False{})
+      && Bool.not(P.enabled(P.desktop(P.Original{},2),False{})),"desktop scale or fallback")
     Q.assert(Bool.not(P.enabled(P.Original{},False{})) && Bool.not(P.enabled(P.Original{},True{}))
       && Bool.not(P.enabled(P.AfterOpen{},True{})) && P.enabled(P.AfterOpen{},False{})
       && P.enabled(P.Always{},True{}) && P.enabled(P.Always{},False{}),"opening policy")

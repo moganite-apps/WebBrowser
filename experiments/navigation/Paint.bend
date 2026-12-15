@@ -19,6 +19,10 @@ type Policy is Data:
   AfterOpen{}
   Always{}
 
+# Only the native 2x path has paired startup and frame measurements.
+def desktop(policy: Policy, scale: U32) -> Policy:
+  Bool.pick(Policy,U32.is_eq(scale,2),policy,Original{})
+
 def enabled(policy: Policy, first: Bool) -> Bool:
   match policy:
     case Original{}:

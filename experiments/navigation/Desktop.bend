@@ -80,7 +80,7 @@ def start(policy: P.Policy, pair: Window & U32, +cfg: S.Config, n: Nat) -> IO(Un
   (win,+u) = pair
   do IO<Unit>:
     s : S.Session <- S.start(cfg,800,u,508)
-    loop(n,policy,False{},win,P.Frame{s,Pix{0}},0,0,[],cfg,u)
+    loop(n,P.desktop(policy,u),False{},win,P.Frame{s,Pix{0}},0,0,[],cfg,u)
 
 def window() -> IO(Window):
   do IO<Window>:
