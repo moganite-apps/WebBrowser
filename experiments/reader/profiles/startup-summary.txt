@@ -1,0 +1,57 @@
+pairs-cpu
+fonts pairs=12 mean_a_ms=54.416668 mean_b_ms=54.5
+paint pairs=48 mean_a_ms=13.958333 mean_b_ms=13.125
+pairs-metal
+fonts pairs=12 mean_a_ms=86 mean_b_ms=86.333336
+paint pairs=48 mean_a_ms=18.416666 mean_b_ms=17.458334
+startup-baseline
+fresh n=8 median_ms=188 max_ms=438 html=0 fonts=49 layout=2 window=59 paint=14 submit=65
+first_scroll_ms=14.5 first_max_ms=20 median_cpu_s=2.285 peak_rss_mib=115.65625 ge17=65
+draw sum=3454 mean=13.4921875 p50=13 p95=18 max=26 ge50=0
+present sum=351 mean=1.3710938 p50=1 p95=3 max=10 ge50=0
+other sum=184 mean=0.71875 p50=1 p95=1 max=1 ge50=0
+total sum=3989 mean=15.582031 p50=15 p95=20 max=31 ge50=0
+cache n=8 median_ms=191.5 max_ms=261 html=0 fonts=50 layout=2 window=62 paint=13.5 submit=64
+first_scroll_ms=9 first_max_ms=10 median_cpu_s=1.38 peak_rss_mib=116.21875 ge17=5
+draw sum=2181 mean=8.519531 p50=8 p95=12 max=14 ge50=0
+present sum=388 mean=1.515625 p50=1 p95=3 max=13 ge50=0
+other sum=172 mean=0.671875 p50=1 p95=1 max=1 ge50=0
+total sum=2741 mean=10.707031 p50=10 p95=14 max=22 ge50=0
+startup-balanced
+fresh n=6 median_ms=176 max_ms=195 html=0 fonts=47 layout=2 window=49.5 paint=14.5 submit=59.5
+first_scroll_ms=14 first_max_ms=15 median_cpu_s=2.255 peak_rss_mib=116.09375 ge17=27
+draw sum=2384 mean=12.416667 p50=12 p95=15 max=27 ge50=0
+present sum=303 mean=1.578125 p50=1 p95=2 max=8 ge50=0
+other sum=117 mean=0.609375 p50=1 p95=1 max=1 ge50=0
+total sum=2804 mean=14.604167 p50=14 p95=18 max=29 ge50=0
+cache n=6 median_ms=178 max_ms=215 html=0 fonts=47 layout=2 window=53 paint=14 submit=62
+first_scroll_ms=9 first_max_ms=16 median_cpu_s=1.36 peak_rss_mib=116.125 ge17=6
+draw sum=1633 mean=8.505208 p50=8 p95=12 max=21 ge50=0
+present sum=318 mean=1.65625 p50=1 p95=2 max=9 ge50=0
+other sum=126 mean=0.65625 p50=1 p95=1 max=1 ge50=0
+total sum=2077 mean=10.817708 p50=10 p95=15 max=23 ge50=0
+ready n=6 median_ms=141 max_ms=325 html=0 fonts=12.5 layout=2 window=52 paint=14 submit=61
+first_scroll_ms=9.5 first_max_ms=39 median_cpu_s=1.31 peak_rss_mib=119.828125 ge17=3
+draw sum=1580 mean=8.229167 p50=8 p95=11 max=27 ge50=0
+present sum=302 mean=1.5729166 p50=1 p95=3 max=11 ge50=0
+other sum=121 mean=0.6302083 p50=1 p95=1 max=1 ge50=0
+total sum=2003 mean=10.432292 p50=10 p95=14 max=39 ge50=0
+startup-streamed
+fresh n=6 median_ms=190.5 max_ms=204 html=0 fonts=49 layout=2 window=55 paint=15 submit=64
+first_scroll_ms=14 first_max_ms=21 median_cpu_s=2.265 peak_rss_mib=116.75 ge17=39
+draw sum=2467 mean=12.848958 p50=12 p95=17 max=28 ge50=0
+present sum=335 mean=1.7447916 p50=1 p95=3 max=18 ge50=0
+other sum=128 mean=0.6666667 p50=1 p95=1 max=1 ge50=0
+total sum=2930 mean=15.260417 p50=14 p95=21 max=33 ge50=0
+cache n=6 median_ms=184 max_ms=362 html=0 fonts=46.5 layout=2 window=53 paint=15 submit=65.5
+first_scroll_ms=10 first_max_ms=10 median_cpu_s=1.355 peak_rss_mib=116.734375 ge17=8
+draw sum=1697 mean=8.838542 p50=8 p95=13 max=19 ge50=0
+present sum=300 mean=1.5625 p50=1 p95=3 max=11 ge50=0
+other sum=129 mean=0.671875 p50=1 p95=1 max=1 ge50=0
+total sum=2126 mean=11.072917 p50=10 p95=15 max=31 ge50=0
+ready n=6 median_ms=133 max_ms=169 html=0.5 fonts=6 layout=2 window=50.5 paint=13 submit=60.5
+first_scroll_ms=9 first_max_ms=11 median_cpu_s=1.295 peak_rss_mib=116.359375 ge17=6
+draw sum=1663 mean=8.661458 p50=8 p95=13 max=19 ge50=0
+present sum=306 mean=1.59375 p50=1 p95=3 max=12 ge50=0
+other sum=137 mean=0.7135417 p50=1 p95=1 max=2 ge50=0
+total sum=2106 mean=10.96875 p50=10 p95=15 max=29 ge50=0
