@@ -369,7 +369,7 @@ Primary metrics include:
 
 ## 15. Open-Source Development
 
-- The browser is developed publicly under an appropriate open-source license.
+- The browser is developed publicly. Its source code is licensed under the GNU General Public License, version 3 only (GPL-3.0-only). See LICENSE.
 - Architectural decisions are documented.
 - Technical experiments are reproducible.
 - Performance results are published transparently.
