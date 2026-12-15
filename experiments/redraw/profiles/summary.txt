@@ -1,0 +1,32 @@
+scale=1
+full frames=1440 median_block_ms_per_frame=8.5 present_ge1000=1
+draw sum=9065 mean=6.295139 p50=4 p95=24 max=91 ge50=21
+present sum=7252 mean=5.036111 p50=4 p95=6 max=1010 ge50=1
+other sum=5 mean=0.0034722222 p50=0 p95=0 max=1 ge50=0
+total sum=16322 mean=11.3347225 p50=8 p95=25 max=1015 ge50=25
+partial frames=1440 median_block_ms_per_frame=8.333333 present_ge1000=0
+draw sum=2231 mean=1.5493056 p50=1 p95=4 max=47 ge50=0
+present sum=9900 mean=6.875 p50=7 p95=9 max=19 ge50=0
+other sum=6 mean=0.004166667 p50=0 p95=0 max=1 ge50=0
+total sum=12137 mean=8.4284725 p50=8 p95=10 max=49 ge50=0
+reuse frames=1440 median_block_ms_per_frame=8.408334 present_ge1000=0
+draw sum=3 mean=0.0020833334 p50=0 p95=0 max=1 ge50=0
+present sum=13091 mean=9.090972 p50=8 p95=17 max=26 ge50=0
+other sum=8 mean=0.0055555557 p50=0 p95=0 max=1 ge50=0
+total sum=13102 mean=9.098611 p50=8 p95=17 max=26 ge50=0
+scale=2
+full frames=1440 median_block_ms_per_frame=17.008333 present_ge1000=0
+draw sum=20704 mean=14.377778 p50=14 p95=19 max=120 ge50=28
+present sum=2789 mean=1.9368056 p50=2 p95=3 max=16 ge50=0
+other sum=3 mean=0.0020833334 p50=0 p95=0 max=1 ge50=0
+total sum=23496 mean=16.316668 p50=16 p95=21 max=121 ge50=28
+partial frames=1440 median_block_ms_per_frame=16.666666 present_ge1000=1
+draw sum=6011 mean=4.1743054 p50=3 p95=9 max=178 ge50=1
+present sum=14531 mean=10.090972 p50=10 p95=15 max=1011 ge50=1
+other sum=11 mean=0.007638889 p50=0 p95=0 max=1 ge50=0
+total sum=20553 mean=14.272917 p50=16 p95=18 max=1017 ge50=2
+reuse frames=1440 median_block_ms_per_frame=16.666666 present_ge1000=0
+draw sum=4 mean=0.0027777778 p50=0 p95=0 max=1 ge50=0
+present sum=19007 mean=13.199306 p50=16 p95=17 max=26 ge50=0
+other sum=9 mean=0.00625 p50=0 p95=0 max=1 ge50=0
+total sum=19020 mean=13.208333 p50=16 p95=17 max=26 ge50=0

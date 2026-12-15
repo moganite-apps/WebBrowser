@@ -1,0 +1,20 @@
+Separate diagnostic on the fixed 2x scene, 15 December 2026
+macOS sample, 5 seconds, 2 ms sampling interval, started 0.5 s after launch.
+The corresponding Bend measurements are in observe-2x.txt.
+
+Call-tree hits under __window_show_block_invoke, by worker in report order.
+Count the parent once. Exclude the main thread waiting on the same work.
+Do not add the collapsed summary or the nested semaphore frames again.
+
+worker   nextDrawable   waitUntilCompleted   other   total
+     1            289                   33       0     322
+     2            361                   43       5     409
+     3            350                   39       2     391
+     4            330                   33       0     363
+     5            143                   13       1     157
+   all           1473                  161       8    1642
+
+The 350 samples on worker 3 include both nextDrawable return addresses
+(349 and 1). The dominant subtree passes through CAMetalLayerPrivateNextDrawableLocked
+and a timed semaphore wait. The 720 measured frames in this process contain
+no call of one second. This sample describes ordinary presentation waits.
