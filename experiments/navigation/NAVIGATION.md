@@ -1,6 +1,6 @@
 # 03 · Following local links and going back
 
-**Keep rebuilding the destination by default.** Retaining the previous layout saved about 2 ms of preparation on Back. The slower Back frames still took longer in that mode. The next measurement should separate glyph creation, toolbar drawing and composition on a history traversal.
+**Keep rebuilding the destination by default.** Retaining the previous layout saved about 2 ms of preparation on Back. The slower Back frames still took longer in that mode. The [drawing investigation](DRAWING.md) separates glyphs, toolbar and composition on the return to the index.
 
 This [roadmap](../../vision.txt) experiment connects the [reader](../reader/STARTUP.md) to a local index and three stories. Run Caderno, click an underlined title or use Tab and Enter. Left and Right traverse history. The house opens the index. Scroll with a trackpad, arrows, Space, Page Up/Down or Home/End. Esc closes the window.
 

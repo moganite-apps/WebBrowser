@@ -1,0 +1,132 @@
+run=1 reuse open=659 cpu_s=10.8 peak_mib=151.54688
+run=2 reload open=615 cpu_s=11.29 peak_mib=143.75
+run=3 reload open=243 cpu_s=11.33 peak_mib=151.57812
+run=4 reuse open=226 cpu_s=10.63 peak_mib=150.89062
+reuse controls
+all_plain sum=2909 mean=16.52841 p50=17 p95=19 max=106 ge50=2
+all_split sum=3213 mean=18.255682 p50=18 p95=24 max=34 ge50=0
+back_plain sum=981 mean=15.328125 p50=12 p95=18 max=74 ge50=1
+target_plain sum=175 mean=10.9375 p50=11 p95=12 max=12 ge50=0
+target controls
+whole sum=255 mean=15.9375 p50=16 p95=18 max=18 ge50=0
+present sum=27 mean=1.6875 p50=2 p95=4 max=4 ge50=0
+target instrumented
+whole sum=304 mean=19 p50=19 p95=22 max=22 ge50=0
+present sum=15 mean=0.9375 p50=1 p95=2 max=2 ge50=0
+reuse Back n=64
+draw sum=1080 mean=16.875 p50=16 p95=24 max=34 ge50=0
+glyphs sum=203 mean=3.171875 p50=3 p95=4 max=5 ge50=0
+toolbar sum=32 mean=0.5 p50=0 p95=1 max=1 ge50=0
+composition sum=845 mean=13.203125 p50=13 p95=19 max=30 ge50=0
+placement sum=53 mean=0.828125 p50=1 p95=2 max=2 ge50=0
+bins sum=436 mean=6.8125 p50=7 p95=9 max=10 ge50=0
+pixels sum=356 mean=5.5625 p50=5 p95=9 max=20 ge50=0
+slowest run=4 frame=19 draw=34 4/2/0/8/20
+reuse step 9, market to index n=16
+draw sum=220 mean=13.75 p50=14 p95=17 max=17 ge50=0
+glyphs sum=39 mean=2.4375 p50=2 p95=3 max=3 ge50=0
+toolbar sum=9 mean=0.5625 p50=1 p95=1 max=1 ge50=0
+composition sum=172 mean=10.75 p50=10 p95=13 max=13 ge50=0
+placement sum=7 mean=0.4375 p50=0 p95=1 max=1 ge50=0
+bins sum=83 mean=5.1875 p50=5 p95=6 max=6 ge50=0
+pixels sum=82 mean=5.125 p50=5 p95=8 max=8 ge50=0
+slowest run=4 frame=108 draw=17 3/0/1/5/8
+reload controls
+all_plain sum=3029 mean=17.210228 p50=17 p95=24 max=53 ge50=1
+all_split sum=3535 mean=20.085228 p50=20 p95=26 max=79 ge50=1
+back_plain sum=1017 mean=15.890625 p50=16 p95=24 max=28 ge50=0
+target_plain sum=205 mean=12.8125 p50=12 p95=20 max=20 ge50=0
+target controls
+whole sum=286 mean=17.875 p50=16 p95=26 max=26 ge50=0
+present sum=23 mean=1.4375 p50=1 p95=2 max=2 ge50=0
+target instrumented
+whole sum=302 mean=18.875 p50=19 p95=26 max=26 ge50=0
+present sum=15 mean=0.9375 p50=1 p95=1 max=1 ge50=0
+reload Back n=64
+draw sum=1146 mean=17.90625 p50=19 p95=24 max=29 ge50=0
+glyphs sum=213 mean=3.328125 p50=3 p95=5 max=6 ge50=0
+toolbar sum=25 mean=0.390625 p50=0 p95=1 max=1 ge50=0
+composition sum=908 mean=14.1875 p50=15 p95=20 max=25 ge50=0
+placement sum=64 mean=1 p50=1 p95=2 max=3 ge50=0
+bins sum=470 mean=7.34375 p50=7 p95=10 max=17 ge50=0
+pixels sum=374 mean=5.84375 p50=6 p95=10 max=10 ge50=0
+slowest run=2 frame=138 draw=29 4/2/0/17/6
+reload step 9, market to index n=16
+draw sum=217 mean=13.5625 p50=14 p95=18 max=18 ge50=0
+glyphs sum=38 mean=2.375 p50=2 p95=3 max=3 ge50=0
+toolbar sum=5 mean=0.3125 p50=0 p95=1 max=1 ge50=0
+composition sum=174 mean=10.875 p50=11 p95=15 max=15 ge50=0
+placement sum=11 mean=0.6875 p50=1 p95=1 max=1 ge50=0
+bins sum=90 mean=5.625 p50=5 p95=7 max=7 ge50=0
+pixels sum=73 mean=4.5625 p50=5 p95=7 max=7 ge50=0
+slowest run=2 frame=119 draw=18 3/1/0/7/7
+both controls
+all_plain sum=5938 mean=16.869318 p50=17 p95=23 max=106 ge50=3
+all_split sum=6748 mean=19.170454 p50=19 p95=25 max=79 ge50=1
+back_plain sum=1998 mean=15.609375 p50=16 p95=24 max=74 ge50=1
+target_plain sum=380 mean=11.875 p50=11 p95=19 max=20 ge50=0
+target controls
+whole sum=541 mean=16.90625 p50=16 p95=24 max=26 ge50=0
+present sum=50 mean=1.5625 p50=1 p95=2 max=4 ge50=0
+target instrumented
+whole sum=606 mean=18.9375 p50=19 p95=22 max=26 ge50=0
+present sum=30 mean=0.9375 p50=1 p95=1 max=2 ge50=0
+both Back n=128
+draw sum=2226 mean=17.390625 p50=17 p95=24 max=34 ge50=0
+glyphs sum=416 mean=3.25 p50=3 p95=4 max=6 ge50=0
+toolbar sum=57 mean=0.4453125 p50=0 p95=1 max=1 ge50=0
+composition sum=1753 mean=13.6953125 p50=13 p95=19 max=30 ge50=0
+placement sum=117 mean=0.9140625 p50=1 p95=2 max=3 ge50=0
+bins sum=906 mean=7.078125 p50=7 p95=10 max=17 ge50=0
+pixels sum=730 mean=5.703125 p50=6 p95=9 max=20 ge50=0
+slowest run=4 frame=19 draw=34 4/2/0/8/20
+both step 9, market to index n=32
+draw sum=437 mean=13.65625 p50=14 p95=17 max=18 ge50=0
+glyphs sum=77 mean=2.40625 p50=2 p95=3 max=3 ge50=0
+toolbar sum=14 mean=0.4375 p50=0 p95=1 max=1 ge50=0
+composition sum=346 mean=10.8125 p50=11 p95=13 max=15 ge50=0
+placement sum=18 mean=0.5625 p50=1 p95=1 max=1 ge50=0
+bins sum=173 mean=5.40625 p50=5 p95=7 max=7 ge50=0
+pixels sum=155 mean=4.84375 p50=5 p95=7 max=8 ge50=0
+slowest run=2 frame=119 draw=18 3/1/0/7/7
+metal all 768
+draw sum=14393 mean=18.740885 p50=17 p95=28 max=439 ge50=12
+metal first per process
+run=1 frame=1 draw=323 2/1/0/6/314
+run=2 frame=1 draw=439 3/0/1/5/430
+run=3 frame=1 draw=124 3/0/1/6/114
+metal repeats 2-256 n=765
+draw sum=13507 mean=17.65621 p50=17 p95=28 max=86 ge50=9
+glyphs sum=2055 mean=2.6862745 p50=2 p95=3 max=29 ge50=0
+toolbar sum=376 mean=0.49150327 p50=0 p95=1 max=5 ge50=0
+composition sum=11076 mean=14.478432 p50=14 p95=24 max=82 ge50=3
+placement sum=735 mean=0.9607843 p50=1 p95=2 max=8 ge50=0
+bins sum=5536 mean=7.2366014 p50=6 p95=12 max=66 ge50=1
+pixels sum=4805 mean=6.281046 p50=6 p95=10 max=20 ge50=0
+slowest run=1 frame=138 draw=86 3/5/1/66/11
+metal repeated draws >=50 ms
+run=1 frame=138 draw=86 3/5/1/66/11
+run=2 frame=123 draw=64 2/1/1/43/17
+run=2 frame=134 draw=56 18/6/1/22/9
+run=2 frame=151 draw=73 9/3/1/49/11
+run=3 frame=226 draw=51 13/8/1/18/11
+run=3 frame=229 draw=76 29/4/0/30/13
+run=3 frame=231 draw=65 22/7/1/22/13
+run=3 frame=232 draw=56 21/4/2/22/7
+run=3 frame=249 draw=58 8/2/1/35/12
+cpu all 768
+draw sum=8678 mean=11.2994795 p50=11 p95=13 max=49 ge50=0
+cpu first per process
+run=1 frame=1 draw=9 2/0/1/4/2
+run=2 frame=1 draw=9 3/0/0/5/1
+run=3 frame=1 draw=9 3/0/0/4/2
+cpu repeats 2-256 n=765
+draw sum=8651 mean=11.308496 p50=11 p95=13 max=49 ge50=0
+glyphs sum=1733 mean=2.2653594 p50=2 p95=3 max=10 ge50=0
+toolbar sum=348 mean=0.45490196 p50=0 p95=1 max=2 ge50=0
+composition sum=6570 mean=8.588235 p50=8 p95=11 max=44 ge50=0
+placement sum=530 mean=0.6928105 p50=1 p95=1 max=3 ge50=0
+bins sum=4236 mean=5.537255 p50=5 p95=7 max=34 ge50=0
+pixels sum=1804 mean=2.35817 p50=2 p95=3 max=15 ge50=0
+slowest run=2 frame=148 draw=49 4/2/1/34/8
+cpu repeated draws >=50 ms
