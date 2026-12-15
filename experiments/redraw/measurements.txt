@@ -1,0 +1,37 @@
+2026-12-15    macOS 26.6.2    Apple M5    24 GiB    10 workers    Bend 4b23f675
+Each row is a separate process. Batches are 24 frames in ms. One warm-up trace is excluded.
+RSS and user CPU seconds cover the whole process, including startup, warm-up and teardown.
+
+path     scale  mode     run   batch1  batch2  batch3  batch4  batch5   total_ms   peak_rss_bytes  user_s
+draw     1      full      1       75      81      76      81      77        390          9207808    2.37
+draw     1      full      2       67      68      69      73      71        348          9355264    2.30
+draw     1      full      3       73      69      72      82      72        368          9142272    2.28
+draw     1      full      4       75      73      81      72      79        380          9175040    2.33
+draw     1      full      5       74      73      76      74      76        373          9207808    2.31
+draw     1      partial   1       13      13      13      12      13         64          6356992    0.28
+draw     1      partial   2       12      13      13      13      13         64          6488064    0.28
+draw     1      partial   3       17      12      13      12      13         67          6488064    0.28
+draw     1      partial   4       15      13      13      13      13         67          6520832    0.28
+draw     1      partial   5       13      13      13      12      13         64          6291456    0.27
+draw     2      full      1      239     231     257     250     271       1248         15597568    8.70
+draw     2      full      2      260     248     238     241     239       1226         15335424    8.79
+draw     2      full      3      233     239     246     243     255       1216         15564800    8.66
+draw     2      full      4      222     231     241     250     260       1204         15155200    8.65
+draw     2      full      5      230     232     234     231     243       1170         15040512    8.66
+draw     2      partial   1       48      43      42      48      53        234         12713984    0.91
+draw     2      partial   2       42      45      54      49      43        233         12681216    0.91
+draw     2      partial   3       42      42      45      42      43        214         12877824    0.88
+draw     2      partial   4       42      42      41      46      43        214         12648448    0.88
+draw     2      partial   5       46      41      43      41      45        216         13074432    0.88
+window   1      full      1      400     400     400     351     226       1777        102776832    2.61
+window   1      full      2      400    1251     208     243     200       2302        102531072    2.54
+window   1      full      3      400     400     400     400     400       2000         95125504    2.60
+window   1      partial   1     1336     200     202     199     200       2137         99352576    0.67
+window   1      partial   2      400    1237     200     200     201       2238         92225536    0.50
+window   1      partial   3      400     401     400     399     401       2001         91635712    0.51
+window   2      full      1      400     500     400     400     402       2102        101138432    9.19
+window   2      full      2      331     595     315     316     295       1852        101089280    9.62
+window   2      full      3      400     363     290     291     357       1701        101023744    9.06
+window   2      partial   1      400     400     400     401     400       2001         97714176    1.39
+window   2      partial   2      400    1298     202     198     201       2299        105988096    1.17
+window   2      partial   3      400     400     400    1350     200       2750         98271232    1.18
