@@ -233,6 +233,10 @@ The real-world compatibility test suite includes websites and applications such 
 - Early adopters contribute technical feedback, compatibility reports, benchmarks, and source code.
 - The Bend community serves as an initial development and testing ecosystem.
 
+The first personal milestone is to use the macOS browser for a real daily task. Start by opening a web address, reading the page, following a link and going back without switching browsers. Keep Android focused on engine validation for now.
+
+During that routine, development mode should let the user open a chat picker, point to a page element or browser control and attach a comment. Keep notes local until the user chooses to share them. Use recurring problems to guide the next fixes. Normal browsing should incur no capture or recording work.
+
 ### Phase 2 — Performance and Privacy Enthusiasts
 
 - The browser expands toward users who prioritize speed, privacy, efficiency, and control.
