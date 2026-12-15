@@ -54,8 +54,8 @@ def close(pair: File & Result<&1, &1, U32 & String, String>) -> IO(String):
     File.close(file)
     IO.pass(String, result)
 
-def load(prefix: String, +u: String, order: List<&2, P.Mode>) -> IO(List<&2, P.Run>):
-  path = "experiments/redraw/profiles/" ++ prefix ++ "-" ++ u ++ "x.txt"
+def load(dir: String, prefix: String, +u: String, order: List<&2, P.Mode>) -> IO(List<&2, P.Run>):
+  path = dir ++ "/" ++ prefix ++ "-" ++ u ++ "x.txt"
   do IO<List<&2, P.Run>>:
     file : File <- IO.try(File, File.open(path, "r"))
     pair : File & Result<&1, &1, U32 & String, String> <- File.read(file, 65536)
@@ -84,17 +84,31 @@ def group(+label: String, +runs: List<&2, P.Run>) -> IO(Unit):
       ++ " present_ge1000=" ++ U32.show(S.count(pauses)))
     M.summary(rows)
 
-def review(+u: String) -> IO(Unit):
+def review(+dir: String, +u: String) -> IO(Unit):
   do IO<Unit>:
-    a : List<&2, P.Run> <- load("paired", u, S.schedule())
-    b : List<&2, P.Run> <- load("reverse", u, List.reverse(&2, P.Mode, S.schedule()))
+    a : List<&2, P.Run> <- load(dir, "paired", u, S.schedule())
+    b : List<&2, P.Run> <- load(dir, "reverse", u, List.reverse(&2, P.Mode, S.schedule()))
     +runs : List<&2, P.Run> <- IO.pure(List<&2, P.Run>, List.append(&2, P.Run, a, b))
     IO.print("scale=" ++ u)
     group("full", runs)
     group("partial", runs)
     group("reuse", runs)
 
+def both(+dir: String) -> IO(Unit):
+  do IO<Unit>:
+    review(dir, "1")
+    review(dir, "2")
+
+def args(xs: List<String>) -> IO(Unit):
+  match xs:
+    case _ <> Nil{}:
+      both("experiments/redraw/profiles")
+    case _ <> dir <> Nil{}:
+      both(dir)
+    case _:
+      IO.die(Unit, 2, "Usage: review [directory]")
+
 def main() -> IO(Unit):
   do IO<Unit>:
-    review("1")
-    review("2")
+    xs : List<String> <- IO.args()
+    args(xs)
