@@ -22,7 +22,7 @@ In both cover runs above, macOS changed the window's status from visible to cove
 - [Four follow-ups](profiles/runtime-check.txt) and [one longer run](profiles/runtime-steady.txt) checked the setting on the exact layer immediately before and after every acquisition. All 1,440 readings agreed across the call and all command buffers completed. These runs contained no one-second wait, so there is no per-call readback on the slow frame itself.
 - In a separate attempt to force starvation, holding drawables did not reliably exhaust the layer. That attempt is excluded. The local SDK describes a possible empty return when the queue times out in `CAMetalLayer.h` lines 95–102 and 147–152. It also allows an unbounded wait with the timeout disabled. No setting was changed in the installed compiler.
 
-The next discriminating measurement is the previous drawable's presentation time alongside the window's visibility transition. The current probe cannot identify which internal compositor operation released the buffer.
+The [visibility follow-up](OCCLUSION.md) records the previous drawable's presentation callback, GPU completion and surface identity across 83 transitions. These new runs did not reproduce the one-second stall.
 
 ## Replay
 
