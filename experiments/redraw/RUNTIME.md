@@ -26,7 +26,7 @@ The [visibility follow-up](OCCLUSION.md) records the previous drawable's present
 
 ## Replay
 
-[RuntimeCheck.bend](RuntimeCheck.bend) checks the saved frame numbers, phase sums, return values, both cover settings and per-call controls offline. Run from the project root with the [same compiler](README.md#reproduce).
+[RuntimeCheck.bend](RuntimeCheck.bend) checks the saved frame numbers, phase sums, return values, both cover settings and per-call controls offline. Run from the project root with the same Bend compiler (`4b23f675`).
 
 ```sh
 mkdir -p build

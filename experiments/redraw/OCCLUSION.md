@@ -29,7 +29,7 @@ To attribute a one-second wait, capture one with these probes active and correla
 
 ## Offline replay
 
-Run at the project root with the [measured compiler](README.md#reproduce). The [archive](profiles/visibility-logs.tar.gz) contains only numeric event logs. No windows open.
+Run at the project root with the measured Bend compiler (`4b23f675`). The [archive](profiles/visibility-logs.tar.gz) contains only numeric event logs. No windows open.
 
 ```sh
 mkdir -p build

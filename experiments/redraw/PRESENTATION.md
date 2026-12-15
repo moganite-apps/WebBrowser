@@ -1,6 +1,6 @@
 # Where the frame time goes
 
-**Partial redraw saved painting time. Much of it became time waiting inside `Window.frame`.** The [first experiment](README.md) saw slower window runs with partial redraw. That ordering did not hold across 8,640 frames with the modes interleaved. Keep partial redraw for Sunset. A browser-wide choice needs a real page workload.
+**Partial redraw saved painting time. Much of it became time waiting inside `Window.frame`.** The [first experiment](measurements.txt) saw slower window runs with partial redraw. That ordering did not hold across 8,640 frames with the modes interleaved. Keep partial redraw for Sunset. A browser-wide choice needs a real page workload.
 
 ## Same-frame timing
 
@@ -31,7 +31,7 @@ Apple M5, 24 GiB, macOS 26.6.2, 10 workers, Bend 2.0.41, 15 December 2026. One 8
 
 [Profile](Profile.bend) warmed up for 24 frames per block, then recorded five [24-position traces](Trace.bend). Consecutive `IO.now` readings bracket setup, painting, `Window.frame` and event handling. Each raw token holds those four durations in ms. The clock has 1 ms resolution. Output waits until the window closes. Every block must sum to its elapsed time. [Review](Review.bend) verifies all 72 blocks and recomputes the [summary](profiles/summary.txt) from their individual samples. Percentiles use nearest rank. Standalone and OS diagnostics are excluded.
 
-From the project root with the [same compiler](README.md#reproduce), run the offline checks and replay first.
+From the project root with the same Bend compiler (`4b23f675`), run the offline checks and replay first.
 
 ```sh
 mkdir -p build
