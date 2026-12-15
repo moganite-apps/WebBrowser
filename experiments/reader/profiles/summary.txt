@@ -1,0 +1,33 @@
+standard1
+fresh frames=384 startup_median_ms=209.5 avg_cpu_s=5.6749997 max_rss_mib=100.953125 ge17=11
+draw sum=3116 mean=8.114583 p50=7 p95=11 max=60 ge50=2
+present sum=421 mean=1.0963541 p50=1 p95=2 max=5 ge50=0
+other sum=99 mean=0.2578125 p50=0 p95=1 max=2 ge50=0
+total sum=3636 mean=9.46875 p50=9 p95=13 max=61 ge50=2
+cache frames=384 startup_median_ms=220.5 avg_cpu_s=2.53 max_rss_mib=100.453125 ge17=5
+draw sum=1632 mean=4.25 p50=4 p95=7 max=25 ge50=0
+present sum=1520 mean=3.9583333 p50=4 p95=5 max=13 ge50=0
+other sum=114 mean=0.296875 p50=0 p95=1 max=1 ge50=0
+total sum=3266 mean=8.505208 p50=8 p95=9 max=26 ge50=0
+standard2
+fresh frames=384 startup_median_ms=207 avg_cpu_s=8.59 max_rss_mib=117.125 ge17=27
+draw sum=4743 mean=12.3515625 p50=12 p95=15 max=51 ge50=1
+present sum=540 mean=1.40625 p50=1 p95=2 max=7 ge50=0
+other sum=231 mean=0.6015625 p50=1 p95=1 max=2 ge50=0
+total sum=5514 mean=14.359375 p50=14 p95=17 max=53 ge50=1
+cache frames=384 startup_median_ms=221.5 avg_cpu_s=4.8475 max_rss_mib=117.140625 ge17=4
+draw sum=3228 mean=8.40625 p50=8 p95=11 max=43 ge50=0
+present sum=535 mean=1.3932291 p50=1 p95=2 max=5 ge50=0
+other sum=244 mean=0.6354167 p50=1 p95=1 max=2 ge50=0
+total sum=4007 mean=10.4348955 p50=10 p95=13 max=45 ge50=0
+single2
+fresh frames=384 startup_median_ms=221 avg_cpu_s=3.41 max_rss_mib=98.984375 ge17=384
+draw sum=9237 mean=24.054688 p50=23 p95=30 max=34 ge50=0
+present sum=553 mean=1.4401041 p50=1 p95=2 max=5 ge50=0
+other sum=228 mean=0.59375 p50=1 p95=1 max=2 ge50=0
+total sum=10018 mean=26.088541 p50=25 p95=33 max=37 ge50=0
+cache frames=384 startup_median_ms=203 avg_cpu_s=2.135 max_rss_mib=98.6875 ge17=127
+draw sum=5527 mean=14.3932295 p50=13 p95=21 max=31 ge50=0
+present sum=527 mean=1.3723959 p50=1 p95=2 max=4 ge50=0
+other sum=241 mean=0.6276042 p50=1 p95=1 max=2 ge50=0
+total sum=6295 mean=16.393229 p50=15 p95=23 max=34 ge50=0
