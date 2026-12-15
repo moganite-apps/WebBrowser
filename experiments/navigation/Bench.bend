@@ -21,25 +21,23 @@ def report(mode: String, startup: U32, +total: U32, +samples: List<&2,M.Sample>)
     IO.print(String.join(fields," "))
 
 def submit(f: P.Frame, win: Window, start: Nat, ready: Nat, target: D.Route,
-  k: Window -> S.Session -> Nat -> M.Sample -> IO(Unit)) -> IO(Unit):
+  k: Window -> S.Session -> Nat -> Nat -> M.Sample -> IO(Unit)) -> IO(Unit):
   P.Frame{+s,image} = f
   do IO<Unit>:
-    drew : Nat <- IO.now()
+    +drew : Nat <- IO.now()
     pair : Window & Image & List<Event> <- Window.frame(win,image)
     shown : Nat <- IO.now()
     B.unpack(pair, handle => B.guard(D.same(S.route(s),target),"route mismatch",handle,w => do IO<Unit>:
       +end : Nat <- IO.now()
-      k(w,s,end,M.split(start,ready,drew,shown,end))))
+      k(w,s,drew,end,M.split(start,ready,drew,shown,end))))
 
-def step(size: Window & U32 & U32, s: S.Session, +cfg: S.Config, code: U32, to: D.Route, tick: Nat,
-  k: Window -> S.Session -> Nat -> M.Sample -> IO(Unit)) -> IO(Unit):
+def prepare(size: Window & U32 & U32, s: S.Session, +cfg: S.Config, code: U32,
+  k: Window -> S.Session -> IO(Unit)) -> IO(Unit):
   (win,w,h) = size
   B.guard(U32.is_eq(w,1600) && U32.is_eq(h,1120),"window changed",win,handle => do IO<Unit>:
     sized : S.Session <- S.resized(s,cfg,800,2,508)
     next : S.Session <- S.batch([Key{code,True{}}],sized,cfg,508,2.0)
-    ready : Nat <- IO.now()
-    f : P.Frame <- IO.pure(P.Frame,P.draw(next,cfg,1600,1120))
-    submit(f,handle,tick,ready,to,k))
+    k(handle,next))
 
 def play(xs: List<&2,T.Step>, win: Window, s: S.Session, +cfg: S.Config, mode: String,
   ms: U32, start: Nat, tick: Nat, rows: List<&2,M.Sample>) -> IO(Unit):
@@ -51,34 +49,43 @@ def play(xs: List<&2,T.Step>, win: Window, s: S.Session, +cfg: S.Config, mode: S
     case T.Step{code,target} <> tail:
       do IO<Unit>:
         size : Window & U32 & U32 <- Window.size(win)
-        step(size,s,cfg,code,target,tick,handle => next => t => sample =>
-          play(tail,handle,next,cfg,mode,ms,start,t,sample <> rows))
+        prepare(size,s,cfg,code,w => ready => do IO<Unit>:
+          before : Nat <- IO.now()
+          f : P.Frame <- IO.pure(P.Frame,P.draw(ready,cfg,1600,1120))
+          submit(f,w,tick,before,target,handle => next => drew => t => sample =>
+            play(tail,handle,next,cfg,mode,ms,start,t,sample <> rows)))
 
-def focus(win: Window, f: P.Frame, xs: List<Event>, +cfg: S.Config, mode: String, start: Nat) -> IO(Unit):
+def focus(win: Window, f: P.Frame, xs: List<Event>, +cfg: S.Config, start: Nat,
+  k: Window -> S.Session -> S.Config -> U32 -> Nat -> IO(Unit)) -> IO(Unit):
   B.guard(B.undisturbed(xs),"opening interrupted",win,handle => do IO<Unit>:
     first : Nat <- IO.now()
     size : Window & U32 & U32 <- Window.size(handle)
     W.present(size,f,1600,1120,T.begin(),cfg,2,w => focused => width => height => events =>
       B.guard(B.undisturbed(events) && U32.is_eq(width,1600) && U32.is_eq(height,1120),"focus interrupted",w,
         h => do IO<Unit>:
-          +tick : Nat <- IO.now()
-          play(T.repeat(4n),h,P.session(focused),cfg,mode,M.elapsed(first,start),tick,tick,[]))))
+          tick : Nat <- IO.now()
+          k(h,P.session(focused),cfg,M.elapsed(first,start),tick))))
 
-def first(pair: Window & U32, +cfg: S.Config, mode: String, start: Nat) -> IO(Unit):
+def first(pair: Window & U32, +cfg: S.Config, start: Nat,
+  k: Window -> S.Session -> S.Config -> U32 -> Nat -> IO(Unit)) -> IO(Unit):
   (win,u) = pair
   B.guard(U32.is_eq(u,2),"expected 2x",win,handle => do IO<Unit>:
     s : S.Session <- S.start(cfg,800,2,508)
     size : Window & U32 & U32 <- Window.size(handle)
     W.present(size,P.Frame{s,Pix{0}},0,0,[],cfg,2,w => out => width => height => xs =>
-      focus(w,out,xs,cfg,mode,start)))
+      focus(w,out,xs,cfg,start,k)))
 
-def run(mode: String, reuse: Bool) -> IO(Unit):
+def launch(reuse: Bool, k: Window -> S.Session -> S.Config -> U32 -> Nat -> IO(Unit)) -> IO(Unit):
   do IO<Unit>:
     start : Nat <- IO.now()
     fs : F.Fonts <- F.prepared("build/reader/")
     win : Window <- W.window()
     pair : Window & U32 <- Window.scale(win,True{})
-    first(pair,S.Config{"",fs,reuse},mode,start)
+    first(pair,S.Config{"",fs,reuse},start,k)
+
+def run(mode: String, reuse: Bool) -> IO(Unit):
+  launch(reuse,w => s => cfg => ms => +tick =>
+    play(T.repeat(4n),w,s,cfg,mode,ms,tick,tick,[]))
 
 def args(xs: List<String>) -> IO(Unit):
   match xs:
