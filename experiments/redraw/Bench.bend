@@ -52,23 +52,23 @@ def run(+part: Bool, +u: U32) -> IO(Unit):
 def usage() -> IO(Unit):
   IO.die(Unit, 2, "Usage: bench full|partial 1|2")
 
-def choose(valid: Bool, part: Bool, two: Bool) -> IO(Unit):
+def choose(valid: Bool, part: Bool, two: Bool, start: Bool -> U32 -> IO(Unit)) -> IO(Unit):
   match valid:
     case True{}:
-      run(part, S.pick(two, 2, 1))
+      start(part, S.pick(two, 2, 1))
     case False{}:
       usage()
 
-def parse(args: List<String>) -> IO(Unit):
+def parse(args: List<String>, start: Bool -> U32 -> IO(Unit)) -> IO(Unit):
   match args:
     case _ <> +mode <> +scale <> Nil{}:
       +part = String.eq(mode, "partial")
       +two = String.eq(scale, "2")
-      choose((part || String.eq(mode, "full")) && (two || String.eq(scale, "1")), part, two)
+      choose((part || String.eq(mode, "full")) && (two || String.eq(scale, "1")), part, two, start)
     case _:
       usage()
 
 def main() -> IO(Unit):
   do IO<Unit>:
     args : List<String> <- IO.args()
-    parse(args)
+    parse(args, part => u => run(part, u))
