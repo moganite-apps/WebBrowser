@@ -168,9 +168,20 @@ def site(+cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
     Q.assert((revision(loaded) > 0 : U32),"W3C PNG")
     PNG.Png.save("build/web/w3c.png",Test.image(loaded,fs),2048,1600,1120)
 
+# Keep exactly the previous frame, as returned by Window.frame in the app.
+def advance(+s: B.State, +next: B.State, fs: F.Fonts, previous: V.Frame) -> V.Frame:
+  V.Frame{img,runs} = previous
+  kept = Bool.pick(List<&2,Paint.Run>,V.reuse(s,next),runs,[])
+  V.redraw(V.same_bar(s,next),img,next,fs,2,1600,1120,True{},kept)
+
+def measured(+frame: V.Frame) -> IO(V.Frame):
+  do IO<V.Frame>:
+    runs : List<&2,Paint.Run> <- Bench.check(frame)
+    return frame
+
 # Alternate seven-point moves so both images remain on screen. Poll the
 # actual channel each frame, including the frames receiving a new bitmap.
-def move(n: Nat, +s: B.State, +cfg: B.Config, +fs: F.Fonts, runs: List<&2,Paint.Run>, +dy: F32) -> IO(B.State):
+def move(n: Nat, +s: B.State, +cfg: B.Config, +fs: F.Fonts, frame: V.Frame, +dy: F32) -> IO(B.State):
   match n:
     case 0n: IO.pure(B.State,s)
     case 1n+m:
@@ -179,7 +190,7 @@ def move(n: Nat, +s: B.State, +cfg: B.Config, +fs: F.Fonts, runs: List<&2,Paint.
         +begin : Nat <- IO.now()
         moved : B.State <- B.control(Test.page(s),Scroll{240.0,300.0,0.0,dy},cfg,False{})
         +next : B.State <- B.tick(moved,cfg)
-        kept : List<&2,Paint.Run> <- Bench.check(Bench.draw(next,fs,runs))
+        kept : V.Frame <- measured(advance(s,next,fs,frame))
         +now : Nat <- IO.now()
         IO.print("move " ++ U32.show(revision(s)) ++ " " ++ U32.show(revision(next)) ++ " " ++ U32.show(M.elapsed(now,begin)))
         move(m,next,cfg,fs,kept,(0.0 - dy : F32))
@@ -187,9 +198,9 @@ def move(n: Nat, +s: B.State, +cfg: B.Config, +fs: F.Fonts, runs: List<&2,Paint.
 def busy(+cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
   +first = open(sample(),cfg)
   do IO<Unit>:
-    runs : List<&2,Paint.Run> <- Bench.check(Bench.draw(first,fs,[]))
+    frame : V.Frame <- measured(Bench.draw(first,fs,[]))
     task : B.State <- B.tick(first,cfg)
-    moved : B.State <- move(360n,task,cfg,fs,runs,(0.0 - 14.0 : F32))
+    moved : B.State <- move(360n,task,cfg,fs,frame,(0.0 - 14.0 : F32))
     +done : B.State <- wait(1800n,True{},moved,cfg)
     Q.assert(U32.is_eq(revision(done),2) && F32.is_eq(H.scroll(Test.history(done)),0.0),"scroll with active downloads")
 
@@ -205,7 +216,7 @@ def settled(+cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
     task : B.State <- B.tick(first,cfg)
     +loaded : B.State <- wait(1800n,True{},task,cfg)
     Q.assert(U32.is_eq(revision(loaded),2) && place(slots(loaded),layout(loaded)),"expected two settled images")
-    kept : List<&2,Paint.Run> <- Bench.check(Bench.draw(loaded,fs,runs))
+    kept : V.Frame <- measured(Bench.draw(loaded,fs,runs))
     +done : B.State <- move(120n,loaded,cfg,fs,kept,(0.0 - 14.0 : F32))
     Q.assert(U32.is_eq(revision(done),2) && F32.is_eq(H.scroll(Test.history(done)),0.0),"settled scroll")
 

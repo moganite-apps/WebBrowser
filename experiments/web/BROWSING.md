@@ -26,9 +26,10 @@ build/reader/Prepare
 bun ../bend/bend2/main.ts experiments/web/Fetch.bend -o build/web/Rede
 bun ../bend/bend2/main.ts experiments/web/PhotoFetch.bend -o build/web/Imagens
 bun ../bend/bend2/main.ts experiments/web/main.bend -o build/web/Navegador
-build/web/Navegador +RTS --gpu-build -RTS
 build/web/Navegador
 ```
+
+The [frame comparison](FRAMES.md) covers startup, JPEG loading and scrolling. The app uses the host for rasterization and the native Metal window for presentation. The separate comparison tool also builds a compute pipeline.
 
 ## Check the flow
 
@@ -38,8 +39,7 @@ The offline checks cover parsing, editing, failed navigation and link hit testin
 bun ../bend/bend2/main.ts experiments/web/HtmlCheck.bend -o build/web/HtmlCheck
 bun ../bend/bend2/main.ts experiments/web/BrowseCheck.bend -o build/web/BrowseCheck
 build/web/HtmlCheck
-build/web/BrowseCheck +RTS --gpu off -RTS
-build/web/Navegador +RTS --gpu on -RTS smoke
-build/web/BrowseCheck +RTS --gpu-build -RTS
-build/web/BrowseCheck +RTS --gpu on -RTS live
+build/web/BrowseCheck
+build/web/Navegador smoke
+build/web/BrowseCheck live
 ```

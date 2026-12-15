@@ -2,6 +2,9 @@
 # runs from the same page at the same width and scale may be reused.
 import Base
 import ./Gallery.bend as G
+import ./Blit.bend as Blit
+import ../navigation/History.bend as H
+import ../navigation/Pages.bend as Pages
 import ./WebLayout.bend as Layout
 import ./PhotoPaint.bend as Photos
 import ./WebPaint.bend as WebPaint
@@ -12,6 +15,7 @@ import ../navigation/Layout.bend as L
 import ../navigation/Controls.bend as C
 import ./Events.bend as Events
 import ../navigation/Paint.bend as P
+import ../navigation/Bins.bend as Bins
 import ../navigation/Desktop.bend as W
 import ../reader/Flow.bend as F
 import ../reader/Paint.bend as R
@@ -138,19 +142,45 @@ def note(+s: String, fs: F.Fonts, +w: U32, +u: F32, +bg: D.Prims) -> D.Prims:
 type Frame is Data:
   Frame{image: Image, runs: List<&2,R.Run>}
 
-def document(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
-  B.State{B.Page{+m,+i,L.Layout{F.Page{+x,+len,lines},links,n},cache,pending},+mode,cmd} = s
-  value = Events.value(s)
+def prepare(s: B.State, +u: U32, h: U32, old: List<&2,R.Run>) -> List<&2,R.Run>:
+  B.State{B.Page{m,i,L.Layout{F.Page{x,len,lines},links,n},cache,pending},mode,cmd} = s
   +top = C.offset(m)
-  +vh = P.height(h,u)
-  +limit = (top + vh + 1 : U32)
-  +runs = R.prepare(lines,top,limit,u,old)
+  R.prepare(lines,top,(top + P.height(h,u) + 1 : U32),u,old)
+
+def body(s: B.State, +u: U32, +w: U32, +h: U32, runs: List<&2,R.Run>) -> D.Prims:
+  B.State{B.Page{+m,i,L.Layout{F.Page{x,len,lines},links,n},cache,pending},mode,cmd} = s
+  +top = C.offset(m)
+  +limit = (top + P.height(h,u) + 1 : U32)
+  WebPaint.content(i,runs,m,top,limit,u,w,h,x,len,visible(links,top,limit))
+
+def commands(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, h: U32, runs: List<&2,R.Run>) -> D.Prims:
+  B.State{B.Page{m,i,l,r,p},+mode,c} = s
   +scale = U32.to_f32(u)
-  body = WebPaint.content(i,runs,m,top,limit,u,w,h,x,len,visible(links,top,limit))
-  content = note(message(mode),fs,w,scale,body)
-  ps = bar(m,mode,value,fs,w,scale,content)
-  img = P.raster(after && U32.is_eq(u,2),R.depth(w,h),ps,w,h)
-  Frame{Photos.overlay(i,img,top,vh,u,6n+R.depth(w,h),w,h,Bool.not(String.is_empty(message(mode)))),runs}
+  content = note(message(mode),fs,w,scale,body(s,u,w,h,runs))
+  bar(m,mode,Events.value(s),fs,w,scale,content)
+
+def cells(fast: Bool, k: Nat, ps: D.Prims, w: U32, h: U32) -> D.Cells:
+  match fast:
+    case True{}: Bins.build(k,ps,w,h)
+    case False{}: D.Bin.build(k,False{},False{},0,ps,0,0,w,h)
+
+# Same full-frame bounds and parallel subdivision as Frame.show. Keep the
+# pixel tree on the host for the bitmap overlay and native Window.frame.
+def pixels(k: Nat, bins: D.Cells) -> Image:
+  D.Frame.node(k,bins,True{},Pix{0},0,0,0,0,65536,65536,0,0,0,0,0,0,0,0)
+
+def raster(fast: Bool, +k: Nat, ps: D.Prims, w: U32, h: U32) -> Image:
+  pixels(k,cells(fast,k,ps,w,h))
+
+def overlay(s: B.State, img: Image, +u: U32, +w: U32, +h: U32) -> Image:
+  B.State{B.Page{m,i,l,r,p},mode,c} = s
+  Photos.overlay(i,img,C.offset(m),P.height(h,u),u,6n+R.depth(w,h),w,h,Bool.not(String.is_empty(message(mode))))
+
+def document(+s: B.State, fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
+  +runs = prepare(s,u,h,old)
+  ps = commands(s,fs,u,w,h,runs)
+  img = raster(after && U32.is_eq(u,2),R.depth(w,h),ps,w,h)
+  Frame{overlay(s,img,u,w,h),runs}
 
 def draw(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
   match s:
@@ -159,6 +189,39 @@ def draw(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old:
       paper : D.Prims = D.PBox{0.0,0.0,U32.to_f32(w),U32.to_f32(h),0.0,0.986,0.982,0.962,1.0,D.PNil{}}
       content = note("Carregando…",fs,w,scale,paper)
       ps = bar(m,B.Loading{url,d,j},url,fs,w,scale,content)
-      Frame{P.raster(after && U32.is_eq(u,2),R.depth(w,h),ps,w,h),[]}
+      Frame{raster(after && U32.is_eq(u,2),R.depth(w,h),ps,w,h),[]}
     case state:
       document(state,fs,u,w,h,after,old)
+
+# Only the toolbar's inputs matter here. Never carry it across an edit,
+# navigation, button state change or a resize. Callers check the geometry.
+def same_bar(a: B.State, b: B.State) -> Bool:
+  match a b:
+    case B.State{B.Page{C.Model{+x,i,j,q},p,l,r,t},B.Reading{},c} B.State{B.Page{C.Model{+y,k,m,z},u,f,g,h},B.Reading{},d}:
+      U32.is_eq(i,k) && U32.is_eq(j,m) && U32.is_eq(W.flags(x),W.flags(y)) && Pages.same(H.route(x),H.route(y))
+    case _ _: False{}
+
+# Cut a horizontal seam at exactly 52 logical points. Reuse complete
+# quadrants on either side and split only those crossing the seam.
+def seam(n: Nat, old: Image, body: Image, +cut: U32, size: U32) -> Image:
+  match n old body cut:
+    case _ _ img 0: img
+    case 1n++m Qua{+x,+y,c,d} Qua{p,q,+r,+s} _:
+      +half = (size / 2 : U32)
+      +above = (cut < half : U32)
+      +next = (cut % half : U32)
+      +a = seam(m,Blit.quadrants(Bool.pick(Image,above,x,c)),Blit.quadrants(Bool.pick(Image,above,p,r)),next,half)
+      +b = seam(m,Blit.quadrants(Bool.pick(Image,above,y,d)),Blit.quadrants(Bool.pick(Image,above,q,s)),next,half)
+      Bool.pick(Image,above,Qua{a,b,r,s},Qua{x,y,a,b})
+    case _ img _ _: img
+
+def redraw(keep: Bool, old: Image, +s: B.State, fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, prev: List<&2,R.Run>) -> Frame:
+  match keep:
+    case False{}: draw(s,fs,u,w,h,after,prev)
+    case True{}:
+      +runs = prepare(s,u,h,prev)
+      +depth = R.depth(w,h)
+      ps = body(s,u,w,h,runs)
+      img = raster(U32.is_eq(u,2),depth,ps,w,h)
+      +k : Nat = 6n+depth
+      Frame{seam(k,Blit.quadrants(old),Blit.quadrants(overlay(s,img,u,w,h)),(L.bar() * u : U32),U32.shln(1,k)),runs}

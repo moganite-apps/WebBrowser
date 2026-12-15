@@ -23,16 +23,16 @@ bun ../bend/bend2/main.ts experiments/web/BlitCheck.bend -o build/web/BlitCheck
 bun ../bend/bend2/main.ts experiments/web/ImageCheck.bend -o build/web/ImageCheck
 build/web/PhotoCheck
 build/web/BlitCheck
-build/web/ImageCheck +RTS --gpu off -RTS
-build/web/ImageCheck +RTS --gpu-build -RTS
-build/web/ImageCheck +RTS --gpu on -RTS
+build/web/ImageCheck
 for mode in plain linked blank tiles; do
-  /usr/bin/time -l build/web/ImageCheck +RTS --gpu on -RTS "$mode"
+  /usr/bin/time -l build/web/ImageCheck "$mode"
 done
-build/web/ImageCheck +RTS --gpu on -RTS live
-build/web/ImageCheck +RTS --gpu on -RTS site
-build/web/ImageCheck +RTS --gpu on -RTS busy
+build/web/ImageCheck live
+build/web/ImageCheck site
+build/web/ImageCheck busy
 ```
+
+See the [frame comparison](FRAMES.md) for the current renderer and the control that redraws the toolbar on every move.
 
 ## Measurements on this Mac
 
