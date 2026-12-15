@@ -23,7 +23,7 @@ At 2×, full redraw spent 88% of the interval drawing. Partial redraw saved 10.2
 - **One-second pauses.** The paired runs had two, one in full 1× and one in partial 2×. The calls to `Window.frame` took 1,010 and 1,011 ms. Drawing took 5 and 6 ms. A [standalone partial run](profiles/partial-standalone-2x.txt) spent 1,105 ms in one call. A [standalone reuse run](profiles/reuse-standalone-2x.txt) also stalled for 1,018 and 1,013 ms. The pause can happen without repainting.
 - **Why the earlier result moved.** A single extra second adds 8.33 ms/frame to a 120-frame block. In the [original logs](measurements.txt), batches above 1.2 seconds occurred in four of six partial runs and one of six full runs. Those logs cannot locate the delay within a batch. Full painting also had its own spikes in the new comparison, reaching 120 ms at 2×.
 
-The local macOS SDK documents a one-second drawable timeout in `CAMetalLayer.h` lines 95–102 and 147–152. It fits the pauses. The [sampled run](profiles/observe-2x.txt) had no such pause, so the exact cause remains open. To confirm it, capture drawable acquisition time and whether the drawable was unavailable during a stall. `Window.frame` alone includes event pumping and synchronization and cannot report when a pixel reached the display.
+A [direct runtime probe](RUNTIME.md) later caught a one-second acquisition even with the configurable timeout disabled. All recorded calls returned a drawable. The earlier stack sample identifies the ordinary wait, while the probe isolates the slow calls. Neither measures the instant a pixel reaches the display.
 
 ## Protocol and replay
 
