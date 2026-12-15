@@ -56,15 +56,20 @@ def repeat(n: Nat, +s: S.Session, +cfg: S.Config, +reference: P.Frame, rows: Lis
         sample : Sample <- verify(out,reference,a,b)
         repeat(m,s,cfg,reference,sample <> rows)
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    fs : F.Fonts <- F.prepared("build/reader/")
-    +cfg : S.Config = S.Config{"",fs,True{}}
+def back(+cfg: S.Config) -> IO(S.Session):
+  do IO<S.Session>:
     s : S.Session <- S.start(cfg,800,2,508)
     x : S.Session <- S.batch(T.begin(),P.session(P.draw(s,cfg,1600,1120)),cfg,508,2.0)
     +prev : S.Session <- advance(List.take(&2,T.Step,T.repeat(2n),19n),P.session(P.draw(x,cfg,1600,1120)),cfg)
     Q.assert(D.same(S.route(prev),D.Market{}) && C.index_miss(prev),"expected market and index miss")
     +cold : S.Session <- S.input(Key{63234,True{}},prev,cfg,508,2.0)
     Q.assert(D.same(S.route(cold),D.Index{}) && Nat.is_eq(C.line_count(cold),0n),"expected fresh index runs")
+    return cold
+
+def main() -> IO(Unit):
+  do IO<Unit>:
+    fs : F.Fonts <- F.prepared("build/reader/")
+    +cfg : S.Config = S.Config{"",fs,True{}}
+    +cold : S.Session <- back(cfg)
     reference : P.Frame <- IO.pure(P.Frame,P.draw(cold,cfg,1600,1120))
     repeat(256n,cold,cfg,reference,[])

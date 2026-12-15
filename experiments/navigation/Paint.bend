@@ -4,6 +4,7 @@ import ./Controls.bend as C
 import ./Session.bend as S
 import ./History.bend as H
 import ./Toolbar.bend as T
+import ./Bins.bend as B
 import ../reader/Flow.bend as F
 import ../reader/Paint.bend as P
 import ../../../UniiBots/native/window/Draw.bend as D
@@ -11,6 +12,21 @@ import ../../../UniiBots/native/window/Web.bend as W
 
 type Frame is Data:
   Frame{session: S.Session, image: Image}
+
+# The third policy is for measuring the cost of switching the first frame too.
+type Policy is Data:
+  Original{}
+  AfterOpen{}
+  Always{}
+
+def enabled(policy: Policy, first: Bool) -> Bool:
+  match policy:
+    case Original{}:
+      False{}
+    case AfterOpen{}:
+      Bool.not(first)
+    case Always{}:
+      True{}
 
 def height(h: U32, u: U32) -> U32:
   (U32.max((h / u : U32),(L.bar() + 1 : U32)) - L.bar() : U32)
@@ -47,7 +63,18 @@ def ink(rows: List<&2,P.Run>, +x: U32, +top: U32, +u: U32, +w: U32, +h: U32, bg:
       D.Prims.move(ps,0.0,0.0,(1024 + x * u : U32),dy,1.0,1024,(1024 + L.bar() * u : U32),
         (1024 + w : U32),(1024 + h : U32),ink(rest,x,top,u,w,h,bg))
 
-def paint(p: F.Page, s: S.Session, cfg: S.Config, +w: U32, +h: U32) -> Frame:
+def single(+k: Nat, ps: D.Prims, w: U32, h: U32) -> Image:
+  P.pixels(D.Frame.full(B.build(k,ps,w,h),k,Pix{0}))
+
+def raster(fast: Bool, k: Nat, ps: D.Prims, w: U32, h: U32) -> Image:
+  match fast:
+    case True{}:
+      single(k,ps,w,h)
+    case False{}:
+      P.render(k,ps,w,h)
+
+def paint(fast: Bool, p: F.Page, s: S.Session,
+  cfg: S.Config, +w: U32, +h: U32) -> Frame:
   F.Page{+x,len,lines} = p
   S.Session{width,+u,+layout,sp,+m,old} = s
   S.Config{dir,fs,reuse} = cfg
@@ -60,10 +87,13 @@ def paint(p: F.Page, s: S.Session, cfg: S.Config, +w: U32, +h: U32) -> Frame:
   page = ink(visible,x,top,u,w,h,under)
   ps = T.draw(m,fs,w,scale,page)
   kept = Bool.pick(List<&2,P.Run>,U32.is_eq(u,2),visible,[])
-  Frame{S.Session{width,u,layout,sp,m,kept},P.render(P.depth(w,h),ps,w,h)}
+  Frame{S.Session{width,u,layout,sp,m,kept},raster(fast,P.depth(w,h),ps,w,h)}
 
-def draw(+s: S.Session, cfg: S.Config, w: U32, h: U32) -> Frame:
-  paint(L.page(S.layout(s)),s,cfg,w,h)
+def redraw(fast: Bool, +s: S.Session, cfg: S.Config, w: U32, h: U32) -> Frame:
+  paint(fast,L.page(S.layout(s)),s,cfg,w,h)
+
+def draw(s: S.Session, cfg: S.Config, w: U32, h: U32) -> Frame:
+  redraw(False{},s,cfg,w,h)
 
 def image(f: Frame) -> Image:
   Frame{s,img} = f

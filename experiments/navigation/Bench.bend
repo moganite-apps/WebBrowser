@@ -39,7 +39,7 @@ def prepare(size: Window & U32 & U32, s: S.Session, +cfg: S.Config, code: U32,
     next : S.Session <- S.batch([Key{code,True{}}],sized,cfg,508,2.0)
     k(handle,next))
 
-def play(xs: List<&2,T.Step>, win: Window, s: S.Session, +cfg: S.Config, mode: String,
+def play(+policy: P.Policy, xs: List<&2,T.Step>, win: Window, s: S.Session, +cfg: S.Config, mode: String,
   ms: U32, start: Nat, tick: Nat, rows: List<&2,M.Sample>) -> IO(Unit):
   match xs:
     case Nil{}:
@@ -51,50 +51,64 @@ def play(xs: List<&2,T.Step>, win: Window, s: S.Session, +cfg: S.Config, mode: S
         size : Window & U32 & U32 <- Window.size(win)
         prepare(size,s,cfg,code,w => ready => do IO<Unit>:
           before : Nat <- IO.now()
-          f : P.Frame <- IO.pure(P.Frame,P.draw(ready,cfg,1600,1120))
+          f : P.Frame <- IO.pure(P.Frame,P.redraw(P.enabled(policy,False{}),ready,cfg,1600,1120))
           submit(f,w,tick,before,target,handle => next => drew => t => sample =>
-            play(tail,handle,next,cfg,mode,ms,start,t,sample <> rows)))
+            play(policy,tail,handle,next,cfg,mode,ms,start,t,sample <> rows)))
 
-def focus(win: Window, f: P.Frame, xs: List<Event>, +cfg: S.Config, start: Nat,
+def focus(policy: P.Policy, win: Window, f: P.Frame, xs: List<Event>, +cfg: S.Config, start: Nat,
   k: Window -> S.Session -> S.Config -> U32 -> Nat -> IO(Unit)) -> IO(Unit):
   B.guard(B.undisturbed(xs),"opening interrupted",win,handle => do IO<Unit>:
     first : Nat <- IO.now()
     size : Window & U32 & U32 <- Window.size(handle)
-    W.present(size,f,1600,1120,T.begin(),cfg,2,w => focused => width => height => events =>
+    W.present(policy,size,f,1600,1120,T.begin(),cfg,2,w => focused => width => height => events =>
       B.guard(B.undisturbed(events) && U32.is_eq(width,1600) && U32.is_eq(height,1120),"focus interrupted",w,
         h => do IO<Unit>:
           tick : Nat <- IO.now()
           k(h,P.session(focused),cfg,M.elapsed(first,start),tick))))
 
-def first(pair: Window & U32, +cfg: S.Config, start: Nat,
+def first(+policy: P.Policy, pair: Window & U32, +cfg: S.Config, start: Nat,
   k: Window -> S.Session -> S.Config -> U32 -> Nat -> IO(Unit)) -> IO(Unit):
   (win,u) = pair
   B.guard(U32.is_eq(u,2),"expected 2x",win,handle => do IO<Unit>:
     s : S.Session <- S.start(cfg,800,2,508)
     size : Window & U32 & U32 <- Window.size(handle)
-    W.present(size,P.Frame{s,Pix{0}},0,0,[],cfg,2,w => out => width => height => xs =>
-      focus(w,out,xs,cfg,start,k)))
+    W.present(policy,size,P.Frame{s,Pix{0}},0,0,[],cfg,2,w => out => width => height => xs =>
+      focus(policy,w,out,xs,cfg,start,k)))
 
-def launch(reuse: Bool, k: Window -> S.Session -> S.Config -> U32 -> Nat -> IO(Unit)) -> IO(Unit):
+def launch_with(policy: P.Policy, reuse: Bool, k: Window -> S.Session -> S.Config -> U32 -> Nat -> IO(Unit)) -> IO(Unit):
   do IO<Unit>:
     start : Nat <- IO.now()
     fs : F.Fonts <- F.prepared("build/reader/")
     win : Window <- W.window()
     pair : Window & U32 <- Window.scale(win,True{})
-    first(pair,S.Config{"",fs,reuse},start,k)
+    first(policy,pair,S.Config{"",fs,reuse},start,k)
 
-def run(mode: String, reuse: Bool) -> IO(Unit):
-  launch(reuse,w => s => cfg => ms => +tick =>
-    play(T.repeat(4n),w,s,cfg,mode,ms,tick,tick,[]))
+def launch(reuse: Bool, k: Window -> S.Session -> S.Config -> U32 -> Nat -> IO(Unit)) -> IO(Unit):
+  launch_with(P.Original{},reuse,k)
+
+def run(+policy: P.Policy, mode: String, reuse: Bool) -> IO(Unit):
+  launch_with(policy,reuse,w => s => cfg => ms => +tick =>
+    play(policy,T.repeat(4n),w,s,cfg,mode,ms,tick,tick,[]))
+
+def variant(args: List<String>, mode: String, reuse: Bool) -> IO(Unit):
+  match args:
+    case Nil{}:
+      run(P.Original{},mode,reuse)
+    case "bins" <> Nil{}:
+      run(P.AfterOpen{},mode,reuse)
+    case "single" <> Nil{}:
+      run(P.Always{},mode,reuse)
+    case _:
+      IO.die(Unit,2,"Usage: bench reload|reuse [bins|single]")
 
 def args(xs: List<String>) -> IO(Unit):
   match xs:
-    case _ <> "reload" <> Nil{}:
-      run("reload",False{})
-    case _ <> "reuse" <> Nil{}:
-      run("reuse",True{})
+    case _ <> "reload" <> rest:
+      variant(rest,"reload",False{})
+    case _ <> "reuse" <> rest:
+      variant(rest,"reuse",True{})
     case _:
-      IO.die(Unit,2,"Usage: bench reload|reuse")
+      IO.die(Unit,2,"Usage: bench reload|reuse [bins|single]")
 
 def main() -> IO(Unit):
   do IO<Unit>:

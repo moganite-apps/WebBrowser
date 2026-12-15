@@ -39,7 +39,7 @@ Three fresh processes per backend each produced 256 draws, in Metal, CPU, CPU, M
 
 The [86 ms draw](profiles/draw-back-metal.txt#L138) spent 3 ms on page glyphs, 5 ms on placement, 1 ms on the toolbar, **66 ms on cell building** and 11 ms generating pixels. A [73 ms draw](profiles/draw-back-metal.txt#L407) spent 49 ms building cells. Other spikes included expensive glyph work. The longest CPU repeat spent 34 of 49 ms building cells.
 
-These are elapsed times on the host, including any scheduling or synchronization waits. They cannot isolate GPU execution or prove that Metal caused a delay. The [one-second presentation issue](../../PENDING.md) remains separate. The next comparison should time `Bin.rect` filtering and subdivision on the same primitive list and check the full frame before changing the renderer.
+These are elapsed times on the host, including any scheduling or synchronization waits. They cannot isolate GPU execution or prove that Metal caused a delay. The [one-second presentation issue](../../PENDING.md) remains separate. The [cell-building experiment](BINNING.md) compares both builders on the same primitive list and checks full frames, startup, memory and visual output.
 
 ## Reproduce and verify
 
