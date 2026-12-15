@@ -1,5 +1,6 @@
 # A provisional history is committed only after a successful response.
 import Base
+import ./Gallery.bend as G
 import bend-kit-url@0.4.1.0/url.bend as U
 import ./Address.bend as A
 import ./Content.bend as B
@@ -35,8 +36,8 @@ type State is Data:
   State{page: Page, mode: Mode, command: Bool}
 
 def prepared(m: C.Model, items: B.Document, recent: List<&2,Saved>, h: U32, pair: L.Layout & W.Canvas) -> Page:
-  (+layout,canvas) = pair
-  Page{C.clamp(m,layout,h),W.Paper{items,canvas},layout,recent,Stable{}}
+  (+layout,+canvas) = pair
+  Page{C.clamp(m,layout,h),W.Paper{items,canvas,W.wake(canvas,G.State{[],G.Rest{},0},True{})},layout,recent,Stable{}}
 
 def page(+m: C.Model, +items: B.Document, recent: List<&2,Saved>, cfg: Config) -> Page:
   Config{path,fonts,w,+h,u} = cfg
@@ -49,9 +50,13 @@ def attach(p: Page, u: Update) -> Page:
   Page{m,i,l,r,prev} = p
   Page{m,i,l,r,u}
 
+def carry(p: Page, g: G.State) -> Page:
+  Page{m,W.Paper{items,+c,old},l,r,u} = p
+  Page{m,W.Paper{items,c,W.wake(c,g,True{})},l,r,u}
+
 def resized(s: State, cfg: Config) -> State:
-  State{Page{m,W.Paper{items,canvas},l,recent,update},mode,cmd} = s
-  State{attach(page(m,items,recent,cfg),update),mode,cmd}
+  State{Page{m,W.Paper{items,canvas,g},l,recent,update},mode,cmd} = s
+  State{attach(carry(page(m,items,recent,cfg),g),update),mode,cmd}
 
 def history(p: Page) -> H.History:
   Page{m,i,l,r,update} = p
@@ -112,10 +117,19 @@ def path(cfg: Config) -> String:
 
 # The job belongs to the displayed page. A replacement navigation closes
 # its channel, even when reloading the very same address.
-def stop(p: Page) -> IO(Unit):
+def stop_styles(p: Page) -> IO(Unit):
   match p:
     case Page{m,i,l,r,Pending{job,n}}: Chan.close(B.Reply,job)
     case _: IO.pure(Unit,Unit{})
+
+def gallery(p: Page) -> G.State:
+  Page{m,paper,l,r,u} = p
+  W.gallery(paper)
+
+def stop(+p: Page) -> IO(Unit):
+  do IO<Unit>:
+    stop_styles(p)
+    G.flush(gallery(p))
 
 def idle(p: Page) -> Page:
   Page{m,i,l,r,u} = p
@@ -124,6 +138,11 @@ def idle(p: Page) -> Page:
 def queued(s: State) -> Bool:
   match s:
     case State{Page{m,i,l,r,Pending{job,n}},Reading{},cmd}: True{}
+    case _: False{}
+
+def pending(s: State) -> Bool:
+  match s:
+    case State{p,Reading{},cmd}: G.pending(gallery(p))
     case _: False{}
 
 def refreshed(p: Page) -> Bool:
@@ -149,7 +168,7 @@ def reflow(old: Page, next: Page, height: U32) -> Page:
   Page{m,i,l,r,u} = old
   Page{a,paper,+layout,cache,v} = next
   hist = R.remember(C.history(m),l,layout)
-  Page{C.clamp(C.init(hist),layout,height),paper,layout,cache,Applied{}}
+  carry(Page{C.clamp(C.init(hist),layout,height),paper,layout,cache,Applied{}},W.gallery(i))
 
 def replace(ok: Bool, +p: Page, +url: String, +items: B.Document, +cfg: Config) -> Page:
   match ok:
@@ -201,7 +220,7 @@ def request(p: Page, +next: H.History, +url: String, cached: Maybe<&2,B.Document
 def visit(+p: Page, next: H.History, url: String, cached: Maybe<&2,B.Document>, cfg: Config, cmd: Bool) -> IO(State):
   do IO<State>:
     stop(p)
-    request(idle(p),next,url,cached,cfg,cmd)
+    request(carry(idle(p),G.reset(gallery(p))),next,url,cached,cfg,cmd)
 
 def go(target: D.Route, p: Page, next: H.History, +cfg: Config, cmd: Bool) -> IO(State):
   match target:
@@ -217,9 +236,11 @@ def go(target: D.Route, p: Page, next: H.History, +cfg: Config, cmd: Bool) -> IO
 def changed(same: Bool, p: Page, +m: C.Model, cfg: Config, cmd: Bool) -> IO(State):
   match same:
     case True{}:
-      Page{old,i,+l,r,update} = p
+      Page{old,W.Paper{doc,+canvas,g},+l,r,update} = p
       Config{program,fs,w,h,u} = cfg
-      u2 = changed_scroll(update,F32.is_eq(H.scroll(C.history(old)),H.scroll(C.history(m))))
+      +still = F32.is_eq(H.scroll(C.history(old)),H.scroll(C.history(m)))
+      u2 = changed_scroll(update,still)
+      i : W.Paper = W.Paper{doc,canvas,W.wake(canvas,g,Bool.not(still))}
       IO.pure(State,State{Page{C.clamp(m,l,h),i,l,r,u2},Reading{},cmd})
     case False{}:
       +next = C.history(m)
@@ -256,13 +277,25 @@ def poll(p: Page, url: String, next: H.History, +job: Chan(B.Initial), cmd: Bool
     case Ready{None{}}:
       IO.pure(State,State{p,Editing{E.select(url),"A leitura foi interrompida."},cmd})
 
-def tick(s: State, cfg: Config) -> IO(State):
+def photos(s: State, cfg: Config) -> IO(State):
+  match s:
+    case State{Page{+m,W.Paper{doc,+canvas,g},l,r,update},Reading{},cmd}:
+      Config{path,fs,w,h,u} = cfg
+      do IO<State>:
+        out : G.State <- G.tick(g,W.slots(canvas),C.offset(m),h,path,address(H.route(C.history(m))))
+        return State{Page{m,W.Paper{doc,canvas,out},l,r,update},Reading{},cmd}
+    case other: IO.pure(State,other)
+
+def tick(s: State, +cfg: Config) -> IO(State):
   match s:
     case State{p,Loading{url,next,+job},cmd}:
       do IO<State>:
         got : Poll<&1,&1,Maybe<&1,B.Initial>,Unit> <- Chan.try_recv(B.Initial,job,0)
         poll(p,url,next,job,cmd,cfg,got)
-    case State{p,Reading{},cmd}: settle(p,cmd,cfg)
+    case State{p,Reading{},cmd}:
+      do IO<State>:
+        next : State <- settle(p,cmd,cfg)
+        photos(next,cfg)
     case other:
       IO.pure(State,other)
 

@@ -1,6 +1,8 @@
 # Keep line geometry next to the common reader layout. Both picking and
 # painting use the same rounded x, baseline box and measured advance.
 import Base
+import ./Photo.bend as T
+import ./Gallery.bend as G
 import ../../../UniiBots/native/window/Font.bend as Font
 import ./Values.bend as V
 import ./Style.bend as S
@@ -18,10 +20,10 @@ type Fill is Data:
 
 type Canvas is Data:
   Default{}
-  Styled{bg: U32, marks: List<&2,Mark>, fills: List<&2,Fill>}
+  Styled{bg: U32, marks: List<&2,Mark>, fills: List<&2,Fill>, images: List<&2,T.Slot>}
 
 type Paper is Data:
-  Paper{doc: C.Document, canvas: Canvas}
+  Paper{doc: C.Document, canvas: Canvas, images: G.State}
 
 type Column is Data:
   Column{x: U32, width: U32, left: U32, outer: U32, top: U32, bottom: U32, before: U32, after: U32}
@@ -116,23 +118,90 @@ def next(p: Pen) -> U32:
   Pen{y,a,l,b,n,m,f} = p
   (n + 1 : U32)
 
-def flow(xs: List<&2,C.Block>, +fs: F.Fonts, +x: U32, +w: U32, +vh: U32, +bg: U32, tail: U32, +p: Pen) -> L.Layout & Canvas:
+# Reserve space once. Arrival changes pixels only, even for an image link.
+type Dims is Data:
+  Dims{width: U32, height: U32}
+
+type Reservation is Data:
+  Reservation{pen: Pen, slot: T.Slot}
+
+def dimensions(+a: U32, +b: U32, +span: U32, css: U32) -> Dims:
+  fallback = Bool.pick(U32,U32.is_zero(b),160,U32.max(1,(b * 16 / 9 : U32)))
+  +aw = Bool.pick(U32,U32.is_zero(a),fallback,a)
+  +ah = Bool.pick(U32,U32.is_zero(b),U32.max(1,(aw * 9 / 16 : U32)),b)
+  +w = U32.min(384,Bool.pick(U32,U32.is_eq(css,6000000),U32.min(span,aw),span))
+  +h = U32.min(256,U32.max(1,(w * ah / aw : U32)))
+  Dims{U32.max(1,U32.min(w,(256 * aw / ah : U32))),h}
+
+def width(pair: Dims) -> U32:
+  Dims{w,h} = pair
+  w
+
+def height(pair: Dims) -> U32:
+  Dims{w,h} = pair
+  h
+
+def pen(pair: Reservation) -> Pen:
+  Reservation{p,slot} = pair
+  p
+
+def slot(pair: Reservation) -> T.Slot:
+  Reservation{p,item} = pair
+  item
+
+def reserve(p: Pen, +s: S.Style, col: Column, fs: F.Fonts, src: String, aw: U32, ah: U32, +to: String, alt: String) -> Reservation:
+  Pen{y,prev,+lines,+boxes,+n,+marks,+fills} = p
+  S.Style{fg,+bg,+z,line,bold,a,u,hide,t,r,b,l,i,j,k,o,css,m} = s
+  Column{x,+span,left,outer,pt,pb,before,after} = col
+  +dims = dimensions(aw,ah,span,css)
+  +w = width(dims)
+  +h = height(dims)
+  +start = (y + U32.max(before,prev) + pt : U32)
+  +pos = (x + align(a,(span - w : U32)) : U32)
+  +id = Bool.pick(U32,String.is_empty(to),0,(n + 1 : U32))
+  link : L.Box = L.Box{id,D.Web{to},start,U32.to_f32(w),pos,h}
+  links = Bool.pick(List<&2,L.Box>,U32.is_zero(id),boxes,link <> boxes)
+  +st = font(s,fs)
+  +fh = F.height(st)
+  +show = ((h >= fh) && (w >= z) : U32)
+  row : F.Line = F.Line{start,st,String.take(alt,U32.to_nat((w / U32.max(z,1) : U32)))}
+  mark : Mark = Mark{start,fh,pos,U32.to_f32(w),fg,0,id}
+  pen : Pen = Pen{(start + h + pb : U32),after,Bool.pick(List<&2,F.Line>,show,row <> lines,lines),links,
+    U32.max(n,id),Bool.pick(List<&2,Mark>,show,mark <> marks,marks),Fill{pos,start,w,h,bg} <> fills}
+  Reservation{pen,T.Slot{T.Asset{src,w,h,bg},pos,start}}
+
+def slots(c: Canvas) -> List<&2,T.Slot>:
+  match c:
+    case Default{}: []
+    case Styled{bg,marks,fills,images}: images
+
+def gallery(p: Paper) -> G.State:
+  Paper{doc,c,g} = p
+  g
+
+def wake(+c: Canvas, g: G.State, moved: Bool) -> G.State:
+  G.wake(g,moved && Bool.not(List.is_empty(&2,T.Slot,slots(c))))
+
+def flow(xs: List<&2,C.Block>, +fs: F.Fonts, +x: U32, +w: U32, +vh: U32, +bg: U32, tail: U32, +p: Pen, images: List<&2,T.Slot>) -> L.Layout & Canvas:
   match xs:
     case Nil{}:
       Pen{y,margin,lines,links,n,marks,fills} = p
       page : F.Page = F.Page{0,(y + margin + tail : U32),List.reverse(&2,F.Line,lines)}
-      (L.Layout{page,links,n},Styled{bg,List.reverse(&2,Mark,marks),fills})
+      (L.Layout{page,links,n},Styled{bg,List.reverse(&2,Mark,marks),fills,List.reverse(&2,T.Slot,images)})
+    case C.Picture{+s,url,aw,ah,to,alt} <> rest:
+      +out = reserve(p,s,column(s,x,w,vh),fs,url,aw,ah,to,alt)
+      flow(rest,fs,x,w,vh,bg,tail,pen(out),slot(out) <> images)
     case C.Block{+s,D.TextBlock{A.Block{role,text}}} <> rest:
       pen = write(p,s,column(s,x,w,vh),fs,text,D.Index{},0,bg)
-      flow(rest,fs,x,w,vh,bg,tail,pen)
+      flow(rest,fs,x,w,vh,bg,tail,pen,images)
     case C.Block{+s,D.Anchor{to,text}} <> rest:
       pen = write(p,s,column(s,x,w,vh),fs,text,to,next(p),bg)
-      flow(rest,fs,x,w,vh,bg,tail,pen)
+      flow(rest,fs,x,w,vh,bg,tail,pen,images)
 
 def article(s: S.Style, col: Column, blocks: List<&2,C.Block>, fs: F.Fonts, h: U32) -> L.Layout & Canvas:
   S.Style{fg,bg,z,line,bold,a,u,hide,t,r,b,l,i,j,k,o,w,m} = s
   Column{x,span,left,outer,pt,pb,mt,mb} = col
-  flow(blocks,fs,x,span,h,bg,(pb + mb : U32),Pen{(mt + pt : U32),0,[],[],0,[],[]})
+  flow(blocks,fs,x,span,h,bg,(pb + mb : U32),Pen{(mt + pt : U32),0,[],[],0,[],[]},[])
 
 def build(doc: C.Document, fs: F.Fonts, w: U32, +h: U32) -> L.Layout & Canvas:
   match doc:

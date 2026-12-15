@@ -1,6 +1,7 @@
 # Collect the source order separately from the bounded download queue.
 import Base
 import ./Address.bend as A
+import ./ImageSource.bend as Pic
 import ./Html.bend as H
 import ./Cascade.bend as C
 import ./Declarations.bend as D
@@ -35,14 +36,9 @@ def eligible(+attrs: List<&2,Dom.Attr>) -> Bool:
   List.contains(~String,~String.eq,rel,"stylesheet") && enabled(attrs)
     && Bool.not(List.contains(~String,~String.eq,rel,"alternate") || excluded(attrs))
 
-def same_origin(doc: U.Abs, dest: U.Abs) -> Bool:
-  U.Abs{s,h,p,t} = doc
-  U.Abs{a,b,c,d} = dest
-  String.eq(s,a) && String.eq(String.to_lower(h),String.to_lower(b)) && U32.is_eq(p,c)
-
 def checked(origin: U.Abs, dest: Maybe<&2,U.Abs>) -> Maybe<&2,U.Abs>:
   match dest:
-    case Some{+a}: Bool.pick(Maybe<&2,U.Abs>,same_origin(origin,a),Some{a},None{})
+    case Some{+a}: Bool.pick(Maybe<&2,U.Abs>,A.same_origin(origin,a),Some{a},None{})
     case _: None{}
 
 def link(ok: Bool, origin: U.Abs, base: U.Abs, +href: String) -> Maybe<&2,U.Abs>:
@@ -79,6 +75,10 @@ def collect(fuel: Nat, xs: List<&2,Dom.Node>, +origin: U.Abs, +base: U.Abs, plan
       collect(n,rest,origin,base,plan)
     case 1n+n Dom.Element{"noscript",a,c} <> rest:
       collect(n,rest,origin,base,plan)
+    case 1n+n Dom.Element{"img",+a,c} <> rest:
+      Plan{i,ss,js} = plan
+      needed = Bool.not(String.is_empty(Pic.source(Pic.Site{origin,base},a)) && String.is_empty(H.attr(a,"style")))
+      collect(n,rest,origin,base,Plan{i || needed,ss,js})
     case 1n+n Dom.Element{tag,a,c} <> rest:
       Plan{i,ss,js} = plan
       more = i || Bool.not(String.is_empty(H.attr(a,"style")))

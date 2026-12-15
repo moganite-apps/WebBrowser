@@ -7,6 +7,7 @@ import ../reader/Article.bend as B
 
 type Block is Data:
   Block{style: S.Style, item: D.Item}
+  Picture{style: S.Style, src: String, width: U32, height: U32, target: String, alt: String}
 
 type Document is Data:
   Reader{items: List<&2,D.Item>}
@@ -67,17 +68,31 @@ def unpack(same: Bool, css: String, previous: S.Style) -> Maybe<&2,S.Style>:
     case True{}: Some{previous}
     case False{}: S.read(css)
 
+def style_of(b: Block) -> S.Style:
+  match b:
+    case Block{s,x}: s
+    case Picture{s,url,w,h,to,alt}: s
+
+def entry(style: Maybe<&2,S.Style>, fields: List<&2,String>) -> Maybe<&2,Block>:
+  match style fields:
+    case Some{s} "I" <> +url <> width <> height <> +to <> alt <> Nil{}:
+      +w = Maybe.default(&2,U32,U32.read(width),65536)
+      +h = Maybe.default(&2,U32,U32.read(height),65536)
+      ok = safe(url) && (String.is_empty(to) || safe(to)) && ((w < 65536) && (h < 65536) : U32)
+      Bool.pick(Maybe<&2,Block>,ok,Some{Picture{s,url,w,h,to,alt}},None{})
+    case st rest: combine(st,item(rest))
+
 def block(fields: List<&2,String>, old: String, previous: S.Style) -> String & Maybe<&2,Block>:
   match fields:
     case +css <> rest:
-      (css,combine(unpack(String.eq(css,old),css,previous),item(rest)))
+      (css,entry(unpack(String.eq(css,old),css,previous),rest))
     case _: ("",None{})
 
 def styled(lines: List<&2,String>, next: String & Maybe<&2,Block>, url: String, body: S.Style, out: List<&2,Block>) -> Reply:
   match lines next:
     case Nil{} Tuple{key,Some{x}}: Loaded{url,Styled{body,List.reverse(&2,Block,x <> out)}}
-    case s <> rest Tuple{key,Some{Block{+style,entry}}}:
-      styled(rest,block(String.split(s,'\t'),key,style),url,body,Block{style,entry} <> out)
+    case s <> rest Tuple{key,Some{+b}}:
+      styled(rest,block(String.split(s,'\t'),key,style_of(b)),url,body,b <> out)
     case _ _: Problem{"Estilo de página inválido."}
 
 def sheet(s: Maybe<&2,S.Style>, lines: List<&2,String>, url: String) -> Reply:

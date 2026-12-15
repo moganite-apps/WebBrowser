@@ -1,6 +1,9 @@
 # Keep the native controls separate from document layout. Only visible glyph
 # runs from the same page at the same width and scale may be reused.
 import Base
+import ./Gallery.bend as G
+import ./WebLayout.bend as Layout
+import ./PhotoPaint.bend as Photos
 import ./WebPaint.bend as WebPaint
 import ./Browser.bend as B
 import ./Field.bend as E
@@ -40,6 +43,7 @@ def same(s: B.State, t: B.State) -> Bool:
   B.State{B.Page{a,i,l,r,u},x,c} = s
   B.State{B.Page{b,j,k,z,v},y,d} = t
   W.same(a,b) && same_mode(x,y) && same_update(u,v)
+    && U32.is_eq(G.version(Layout.gallery(i)),G.version(Layout.gallery(j)))
 
 def message(m: B.Mode) -> String:
   match m:
@@ -135,7 +139,7 @@ type Frame is Data:
   Frame{image: Image, runs: List<&2,R.Run>}
 
 def document(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
-  B.State{B.Page{+m,i,L.Layout{F.Page{+x,+len,lines},links,n},cache,pending},+mode,cmd} = s
+  B.State{B.Page{+m,+i,L.Layout{F.Page{+x,+len,lines},links,n},cache,pending},+mode,cmd} = s
   value = Events.value(s)
   +top = C.offset(m)
   +vh = P.height(h,u)
@@ -146,7 +150,7 @@ def document(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, 
   content = note(message(mode),fs,w,scale,body)
   ps = bar(m,mode,value,fs,w,scale,content)
   img = P.raster(after && U32.is_eq(u,2),R.depth(w,h),ps,w,h)
-  Frame{img,runs}
+  Frame{Photos.overlay(i,img,top,vh,u,6n+R.depth(w,h),w,h,Bool.not(String.is_empty(message(mode)))),runs}
 
 def draw(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
   match s:

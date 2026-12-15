@@ -4,7 +4,7 @@ Type `www.iana.org`, press Return, scroll a little and click **Learn more.** On 
 
 Click the address or press ⌘L to replace it. Paste with ⌘V, reload with ⌘R and use Esc to discard an edit or pending result. Tab focuses links and Return follows the focused link. ⌘[ and ⌘] traverse history.
 
-Try the [W3C HTML guide](https://www.w3.org/MarkUp/Guide/) to see [embedded CSS](CSS.md) in the text reader. It displays headings, paragraphs and links from static HTML or plain text. IANA also loads [same-origin external CSS](EXTERNAL.md) after the initial text. Scripts, images and forms are still unsupported. No sign-in, fragment scrolling or persistent history. URLs default to HTTPS. Explicit HTTP is unencrypted. The helper verifies TLS and rejects HTTPS redirects to HTTP.
+Try the [W3C HTML guide](https://www.w3.org/MarkUp/Guide/) to see [embedded CSS](CSS.md) in the text reader. It displays headings, paragraphs and links from static HTML or plain text. IANA also loads [same-origin external CSS](EXTERNAL.md) after the initial text. The [PNG example](https://www.w3.org/Graphics/PNG/) exercises [visible PNG and JPEG images](IMAGES.md) from the page origin. Scripts and forms are still unsupported. No sign-in, fragment scrolling or persistent history. URLs default to HTTPS. Explicit HTTP is unencrypted. The helper verifies TLS and rejects HTTPS redirects to HTTP.
 
 ## How it works
 
@@ -24,6 +24,7 @@ export BEND_LIB="$PWD/build/hub"
 bun ../bend/bend2/main.ts experiments/reader/Prepare.bend -o build/reader/Prepare
 build/reader/Prepare
 bun ../bend/bend2/main.ts experiments/web/Fetch.bend -o build/web/Rede
+bun ../bend/bend2/main.ts experiments/web/PhotoFetch.bend -o build/web/Imagens
 bun ../bend/bend2/main.ts experiments/web/main.bend -o build/web/Navegador
 build/web/Navegador +RTS --gpu-build -RTS
 build/web/Navegador

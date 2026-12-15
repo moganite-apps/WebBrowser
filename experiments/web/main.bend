@@ -37,7 +37,7 @@ def event(code: U32, win: Window, +s: B.State, e: Event, cfg: B.Config) -> IO(Wi
 def pending(s: B.State) -> Bool:
   match s:
     case B.State{p,B.Loading{u,h,ch},cmd}: True{}
-    case other: B.queued(other)
+    case +other: B.queued(other) || B.pending(other)
 
 def batch(xs: List<Event>, pair: Window & B.State, +cfg: B.Config, poll: Bool) -> IO(Window & B.State & Bool):
   match xs pair:

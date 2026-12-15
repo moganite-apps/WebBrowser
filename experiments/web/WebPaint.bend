@@ -58,12 +58,12 @@ def place(rows: List<&2,R.Run>, marks: List<&2,W.Mark>, +m: C.Model, +top: U32, 
 def content(paper: W.Paper, runs: List<&2,R.Run>, +m: C.Model, +top: U32, +hi: U32, +u: U32,
   +w: U32, +h: U32, +x: U32, len: U32, links: List<&2,L.Box>) -> D.Prims:
   match paper:
-    case W.Paper{d,W.Default{}}:
+    case W.Paper{d,W.Default{},g}:
       +scale = U32.to_f32(u)
       bg = P.background(w,h,scale,top,P.height(h,u),len)
       under = P.decorate(links,m,U32.to_f32(x),top,scale,bg)
       P.ink(runs,x,top,u,w,h,under)
-    case W.Paper{d,W.Styled{rgb,marks,boxes}}:
+    case W.Paper{d,W.Styled{rgb,marks,boxes,slots},g}:
       +scale = U32.to_f32(u)
       paper = T.box(0.0,0.0,U32.to_f32(w),U32.to_f32(h),0.0,color(rgb),1.0,D.PNil{})
       bg = fills(boxes,top,hi,scale,paper)
