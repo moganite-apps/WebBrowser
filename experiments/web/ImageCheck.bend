@@ -1,5 +1,5 @@
 # Exercise the production page protocol, image queue and renderer together.
-# "live" uses real httpbin responses. All other modes work offline.
+# "live", "busy" and "settled" use httpbin. "site" uses W3C.
 import Base
 import ./Blit.bend as Blit
 import ./Gallery.bend as G
@@ -193,9 +193,26 @@ def busy(+cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
     +done : B.State <- wait(1800n,True{},moved,cfg)
     Q.assert(U32.is_eq(revision(done),2) && F32.is_eq(H.scroll(Test.history(done)),0.0),"scroll with active downloads")
 
+# Give both workers the same number of moves with both bitmaps visible.
+# Start after loading to keep fetch, decode and acceptance out of the trace.
+def settled(+cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
+  do IO<Unit>:
+    +start : Nat <- IO.now()
+    +first : B.State = open(sample(),cfg)
+    runs : List<&2,Paint.Run> <- Bench.check(Bench.draw(first,fs,[]))
+    preview : Nat <- IO.now()
+    IO.print("preview " ++ U32.show(M.elapsed(preview,start)))
+    task : B.State <- B.tick(first,cfg)
+    +loaded : B.State <- wait(1800n,True{},task,cfg)
+    Q.assert(U32.is_eq(revision(loaded),2) && place(slots(loaded),layout(loaded)),"expected two settled images")
+    kept : List<&2,Paint.Run> <- Bench.check(Bench.draw(loaded,fs,runs))
+    +done : B.State <- move(120n,loaded,cfg,fs,kept,(0.0 - 14.0 : F32))
+    Q.assert(U32.is_eq(revision(done),2) && F32.is_eq(H.scroll(Test.history(done)),0.0),"settled scroll")
+
 def run(args: List<String>, +cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
   match args:
     case _ <> "busy" <> Nil{}: busy(cfg,fs)
+    case _ <> "settled" <> Nil{}: settled(cfg,fs)
     case _ <> "site" <> Nil{}: site(cfg,fs)
     case _ <> "live" <> Nil{}: live(cfg,fs)
     case _ <> "blank" <> Nil{}: trace(False{},cfg,fs)
