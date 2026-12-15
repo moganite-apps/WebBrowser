@@ -16,6 +16,11 @@ def host(s: String) -> Bool:
     case SCon{+c,rest}:
       (Char.is_alpha(c) || Char.is_digit(c) || Char.is_eq(c,'.') || Char.is_eq(c,'-') || Char.is_eq(c,':')) && host(rest)
 
+def same_origin(doc: U.Abs, dest: U.Abs) -> Bool:
+  U.Abs{s,h,p,t} = doc
+  U.Abs{a,b,c,d} = dest
+  String.eq(s,a) && String.eq(String.to_lower(h),String.to_lower(b)) && U32.is_eq(p,c)
+
 def show(+a: U.Abs) -> String:
   U.Abs{scheme,h,p,target} = a
   scheme ++ "://" ++ U.host_field(a) ++ target
