@@ -9,6 +9,8 @@ type Row is Data:
   View{at: U32, visible: U32, key: U32}
   Callback{id: U32, at: U32, display: U32}
   Surface{idle: Bool}
+  Pool{id: U32, at: U32}
+  Order{first: U32}
   Other{}
 
 def match_row(frame: Bool, usage: Bool, id: String, x: String, y: String, d: String,
@@ -31,6 +33,10 @@ def match_row(frame: Bool, usage: Bool, id: String, x: String, y: String, d: Str
 
 def parse(fields: List<&2, String>) -> Row:
   match fields:
+    case tag <> a <> Nil{}:
+      Bool.pick(Row, String.eq(tag, "order"), Order{R.number(a)}, Other{})
+    case tag <> a <> b <> Nil{}:
+      Bool.pick(Row, String.eq(tag, "pool"), Pool{R.number(a), R.number(b)}, Other{})
     case +tag <> +a <> +b <> +c <> Nil{}:
       Bool.pick(Row, String.eq(tag, "view"), View{R.number(a), R.number(b), R.number(c)},
         Bool.pick(Row, String.eq(tag, "shown"), Callback{R.number(a), R.number(b), R.number(c)}, Other{}))
@@ -53,37 +59,38 @@ def callback(xs: List<&2, Row>, +id: U32) -> String:
       callback(rest, id)
 
 type Hit is Data:
-  Hit{frame: U32, start: U32, got: U32, prev_gpu: U32}
+  Hit{frame: U32, start: U32, got: U32, prev_gpu: U32, previous: U32, current: U32}
   Missing{}
 
 # Select the first acquisition that returned after the visibility notice.
 # It may already have been in flight when AppKit delivered the notice.
-def edge(xs: List<&2, Row>, +at: U32, gpu: U32) -> Hit:
+def edge(xs: List<&2, Row>, +at: U32, gpu: U32, previous: U32) -> Hit:
   match xs:
     case Nil{}:
       Missing{}
-    case Frame{id, a, +b, d, g, slot, ok} <> rest:
-      Bool.pick(Hit, (b >= at : U32), Hit{id, a, b, gpu}, edge(rest, at, g))
+    case Frame{id, a, +b, d, g, +slot, ok} <> rest:
+      Bool.pick(Hit, (b >= at : U32), Hit{id, a, b, gpu, previous, slot}, edge(rest, at, g, slot))
     case _ <> rest:
-      edge(rest, at, gpu)
+      edge(rest, at, gpu, previous)
 
 def describe(hit: Hit, all: List<&2, Row>, at: U32, key: U32) -> IO(Unit):
   match hit:
     case Missing{}:
       IO.print("covered after last acquisition")
-    case Hit{+id, +a, +b, +gpu}:
+    case Hit{+id, +a, +b, +gpu, previous, current}:
       do IO<Unit>:
         C.assert((gpu <= a : U32), "previous GPU pass unfinished")
         IO.print("cover " ++ U32.show(at) ++ " " ++ U32.show(key) ++ " " ++ U32.show(id)
           ++ " " ++ U32.show(a) ++ " " ++ U32.show(b) ++ " " ++ U32.show((b - a : U32))
-          ++ " " ++ U32.show(gpu) ++ " " ++ callback(all, (id - 1 : U32)))
+          ++ " " ++ U32.show(gpu) ++ " " ++ callback(all, (id - 1 : U32))
+          ++ " " ++ U32.show(previous) ++ " " ++ U32.show(current))
 
 def transition(fall: Bool, +all: List<&2, Row>, +at: U32, key: U32) -> IO(Unit):
   match fall:
     case False{}:
       IO.pure(Unit, Unit{})
     case True{}:
-      describe(edge(all, at, 0), all, at, key)
+      describe(edge(all, at, 0, 0), all, at, key)
 
 type Counts is Data:
   Counts{frames: U32, peak: U32, slow: U32, callbacks: U32, skipped: U32,
@@ -118,7 +125,7 @@ def walk(rows: List<&2, Row>, +all: List<&2, Row>, v: U32, c: Counts) -> IO(Unit
     case Surface{free} <> rest Counts{n, p, late, cb, z, oc, k, idle}:
       walk(rest, all, v, Counts{n, p, late, cb, z, oc, (k + 1 : U32),
         (idle + Bool.to_u32(free) : U32)})
-    case Other{} <> rest state:
+    case _ <> rest state:
       walk(rest, all, v, state)
 
 # Ignore startup and the first 50 ms after every view notification. A
@@ -154,6 +161,48 @@ def phases(p: Phase) -> IO(Unit):
   IO.print("phase " ++ U32.show(nv) ++ " " ++ average(nv, tv)
     ++ " " ++ U32.show(nc) ++ " " ++ average(nc, tc))
 
+# A worker can print a pool marker after another thread has begun work.
+# Align the two sequences by ID, using the clock to decide which came first.
+def marker(r: Row) -> Bool:
+  match r:
+    case Pool{i, t}:
+      True{}
+    case _:
+      False{}
+
+def frame(r: Row) -> Bool:
+  match r:
+    case Frame{i, a, b, d, g, s, ok}:
+      True{}
+    case _:
+      False{}
+
+def gaps(pools: List<&2, Row>, frames: List<&2, Row>, order: U32, +n: U32,
+  overlaps: U32, shortest: U32) -> IO(Unit):
+  match pools frames:
+    case Pool{last, t} <> Nil{} Nil{}:
+      do IO<Unit>:
+        C.assert((n > 0 : U32) && U32.is_eq(last, (n + 1 : U32)), "last pool marker")
+        IO.print("drain " ++ U32.show(order) ++ " " ++ U32.show(n)
+          ++ " " ++ U32.show(overlaps) ++ " " ++ U32.show(shortest))
+    case Pool{prev, +t} <> ps Frame{id, +a, b, d, g, s, ok} <> fs:
+      do IO<Unit>:
+        C.assert(U32.is_eq(prev, (n + 1 : U32)) && U32.is_eq(id, (n + 2 : U32)), "pool sequence")
+        gaps(ps, fs, order, (n + 1 : U32), (overlaps + Bool.to_u32((a < t : U32)) : U32),
+          U32.min(shortest, (U32.max(t, a) - t : U32)))
+    case _ _:
+      IO.die(Unit, 1, "Incomplete pool trace")
+
+def pools(xs: List<&2, Row>) -> IO(Unit):
+  match xs:
+    case Nil{}:
+      IO.pure(Unit, Unit{})
+    case Order{first} <> +rest:
+      gaps(List.filter(~Row, ~marker, rest), List.drop(&2, Row, List.filter(~Row, ~frame, rest), 1n),
+        first, 0, 0, 4294967295)
+    case _ <> rest:
+      pools(rest)
+
 def read(pair: File & Result<&1, &1, U32 & String, U32>) -> IO(String):
   (file, result) = pair
   do IO<String>:
@@ -171,6 +220,7 @@ def audit(+path: String) -> IO(Unit):
     IO.print("trace " ++ path)
     walk(rows, rows, 0, Counts{0,0,0,0,0,0,0,0})
     phases(phase(rows, False{}, 0, 0, Phase{0,0,0,0}))
+    pools(rows)
 
 def files(xs: List<String>) -> IO(Unit):
   match xs:

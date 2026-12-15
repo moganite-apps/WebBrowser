@@ -5,9 +5,10 @@ import ./Check.bend as C
 
 def hit(event: V.Hit) -> IO(Unit):
   match event:
-    case V.Hit{frame, start, got, prev}:
+    case V.Hit{frame, start, got, prev, old, next}:
       C.assert(U32.is_eq(frame, 2) && U32.is_eq(start, 400) && U32.is_eq(got, 900)
-        && U32.is_eq(prev, 300), "first acquisition to finish after cover")
+        && U32.is_eq(prev, 300) && U32.is_eq(old, 1) && U32.is_eq(next, 2),
+        "acquisition and surfaces across cover")
     case V.Missing{}:
       IO.die(Unit, 1, "Missing transition")
 
@@ -39,7 +40,7 @@ def main() -> IO(Unit):
     C.assert(U32.is_eq(O.width(449, True{}), 690) && U32.is_eq(O.width(450, True{}), 860)
       && U32.is_eq(O.width(1800, True{}), 690) && U32.is_eq(O.width(500, False{}), 690),
       "cover and edge schedules")
-    hit(V.edge(events, 420, 0))
+    hit(V.edge(events, 420, 0, 0))
     settled()
     C.assert(String.eq(V.callback(events, 1), "1040 0") && String.eq(V.callback(events, 2), "1030 1025")
       && String.eq(V.callback(events, 3), "- -"), "missing vs skipped callbacks")
