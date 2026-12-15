@@ -1,6 +1,7 @@
 # Layout is in logical points. Only rasterization depends on display scale.
 import Base
 import ./Article.bend as A
+import ./FontPack.bend as K
 import ../../../UniiBots/native/window/Font.bend as F
 import ../../../UniiBots/native/window/Text.bend as T
 
@@ -15,6 +16,12 @@ def load_fonts(+dir: String) -> IO(Fonts):
 
 def fonts() -> IO(Fonts):
   load_fonts("../UniiBots/native/window/fonts/")
+
+def prepared(+dir: String) -> IO(Fonts):
+  do IO<Fonts>:
+    normal : F.Face <- K.load(dir ++ "Inter-Regular",0)
+    bold : F.Face <- K.load(dir ++ "Inter-SemiBold",1)
+    return Fonts{normal, bold}
 
 # Independent font files. Join before measuring or drawing any text.
 def parallel_fonts(+dir: String) -> IO(Fonts):

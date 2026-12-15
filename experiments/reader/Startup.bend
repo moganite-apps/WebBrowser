@@ -55,12 +55,19 @@ def first(pair: Window & U32, +page: L.Page, +cache: Bool, label: String,
       frame : P.Frame <- IO.pure(P.Frame, P.draw(P.fresh(page, 1600, 2), cache, 1120, 0))
       present(frame, w, cache, label, a, b, c, d, ready))
 
-def run(cache: Bool, label: String) -> IO(Unit):
+def fonts(ready: Bool) -> IO(L.Fonts):
+  match ready:
+    case True{}:
+      L.prepared("build/reader/")
+    case False{}:
+      L.fonts()
+
+def run(cache: Bool, +label: String) -> IO(Unit):
   do IO<Unit>:
     a : Nat <- IO.now()
     blocks : List<&2, A.Block> <- A.load()
     b : Nat <- IO.now()
-    fs : L.Fonts <- L.fonts()
+    fs : L.Fonts <- fonts(String.eq(label, "ready"))
     c : Nat <- IO.now()
     page : L.Page <- IO.pure(L.Page, L.page(blocks, fs, 800))
     d : Nat <- IO.now()
@@ -74,8 +81,10 @@ def args(xs: List<String>) -> IO(Unit):
       run(False{}, "fresh")
     case _ <> "cache" <> Nil{}:
       run(True{}, "cache")
+    case _ <> "ready" <> Nil{}:
+      run(True{}, "ready")
     case _:
-      IO.die(Unit, 2, "Usage: startup fresh|cache")
+      IO.die(Unit, 2, "Usage: startup fresh|cache|ready")
 
 def main() -> IO(Unit):
   do IO<Unit>:
