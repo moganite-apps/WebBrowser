@@ -16,6 +16,14 @@ def load_fonts(+dir: String) -> IO(Fonts):
 def fonts() -> IO(Fonts):
   load_fonts("../UniiBots/native/window/fonts/")
 
+# Independent font files. Join before measuring or drawing any text.
+def parallel_fonts(+dir: String) -> IO(Fonts):
+  do IO<Fonts>:
+    pending : Chan(F.Face) <- IO.fork(F.Face, F.Face.load(dir ++ "Inter-Regular.ttf"))
+    bold : F.Face <- F.Face.load(dir ++ "Inter-SemiBold.ttf")
+    normal : F.Face <- IO.join(F.Face, pending)
+    return Fonts{normal, bold}
+
 type Style is Data:
   Style{face: F.Face, size: F32, height: U32, before: U32, red: F32, green: F32, blue: F32}
 
