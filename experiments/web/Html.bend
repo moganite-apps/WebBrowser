@@ -4,7 +4,8 @@ import element-html@0.1.0.2/dom.bend as Dom
 import bend-kit-url@0.4.1.0/url.bend as U
 import ./Address.bend as A
 
-# This is a reader view. Never copy markup into the protocol between processes.
+# Reader rows contain only clean text. An optional opaque HTML snapshot travels
+# outside those rows in the preview protocol (see Fetch and Content).
 def attr(xs: List<&2,Dom.Attr>, +key: String) -> String:
   match xs:
     case Nil{}:

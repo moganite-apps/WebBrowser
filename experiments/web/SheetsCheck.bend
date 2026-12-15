@@ -34,6 +34,7 @@ def main() -> IO(Unit):
   +jobs = queue(u,invalid ++ "<base href='/css/'><link rel='INIT\tStyleSheet' media='SCREEN' href='a.css'>"
     ++ file("a.css") ++ file("b.css") ++ file("c.css") ++ file("d.css"))
   do IO<Unit>:
+    T.check(List.is_empty(&2,C.Rule,C.unsorted("h1,p,a,div,h2,b,i,span,pre{display:none}")),"partial selector group")
     T.check(String.eq(jobs,a ++ " " ++ b ++ " https://site.test/css/c.css"),"unexpected queue " ++ jobs)
     T.check(String.is_empty(queue(u,"<base href='https://other.test/'>" ++ first)),"foreign base")
     T.check(String.is_empty(T.url(X.checked(u,A.resolve(u,"//other.test/sheet")))),"foreign redirect")

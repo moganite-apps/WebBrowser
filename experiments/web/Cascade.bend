@@ -18,8 +18,6 @@ def scan(s: String, comment: Bool, +level: U32, rev: String) -> String:
     case SCon{'/',SCon{'*',t}} False{}: scan(t,True{},level,rev)
     case SCon{'*',SCon{'/',t}} True{}: scan(t,False{},level,rev)
     case SCon{c,t} True{}: scan(t,True{},level,rev)
-    case SCon{';',t} False{}:
-      scan(t,False{},level,SCon{Bool.pick(Char,U32.is_zero(level),'}',';'),rev})
     case SCon{'{',t} False{}:
       scan(t,False{},(level + 1 : U32),SCon{'{',rev})
     case SCon{'}',t} False{}:
@@ -62,10 +60,21 @@ def group(xs: List<&2,String>, +props: List<&2,D.Prop>, +acc: List<&2,Rule>) -> 
         && Bool.not(String.contains(selector,"@") || String.contains(selector,":") || String.contains(selector,"[") || String.contains(selector,">"))
       group(tail,ps,Bool.pick(List<&2,Rule>,valid,Rule{path,score(path,0),ps} <> acc,acc))
 
+# Drop statement at-rules before a selector without interpreting semicolons
+# inside declarations or style attributes as rule boundaries.
+def names_after(xs: List<&2,String>) -> String:
+  match xs:
+    case Nil{}: ""
+    case s <> Nil{}: s
+    case s <> rest: names_after(rest)
+
 def block(xs: List<&2,String>, acc: List<&2,Rule>) -> List<&2,Rule>:
   match xs:
     case names <> body <> Nil{}:
-      group(List.take(&2,String,String.split(names,','),8n),D.parse(body),acc)
+      # Never apply just the first few selectors of an oversized reset.
+      +selectors = List.take(&2,String,String.split(names_after(String.split(names,';')),','),9n)
+      fits = Nat.is_le(List.length(&2,String,selectors),8n)
+      group(Bool.pick(List<&2,String>,fits,selectors,[]),D.parse(body),acc)
     case _: acc
 
 def rules(xs: List<&2,String>, acc: List<&2,Rule>) -> List<&2,Rule>:

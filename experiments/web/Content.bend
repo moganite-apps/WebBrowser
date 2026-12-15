@@ -1,4 +1,5 @@
 import Base
+import bend-kit-url@0.4.1.0/url.bend as U
 import ./Style.bend as S
 import ./Address.bend as A
 import ../navigation/Pages.bend as D
@@ -115,8 +116,29 @@ def answer(r: Result<&1,&1,U32 & String,U32 & (String & String)>) -> Reply:
     case Fail{e}:
       Problem{"A página demorou demais ou excedeu o limite de leitura."}
 
-def get(program: String, address: String) -> IO(Reply):
+# Only a preview can carry an opaque snapshot. Reader text strips ASCII
+# controls, so the first record separator is always the protocol boundary.
+# No snapshot enters the page cache or the address field.
+type Initial is Data:
+  Initial{reply: Reply, source: String}
+
+def split(pair: String & String) -> Initial:
+  (rows,raw) = pair
+  Initial{decode(String.lines(rows)),raw}
+
+def preview(r: Result<&1,&1,U32 & String,U32 & (String & String)>) -> Initial:
+  match r:
+    case Done{Tuple{0,Tuple{SCon{'+',out},err}}}: split(U.take_to(out,30))
+    case other: Initial{answer(other),""}
+
+def get(program: String, address: String) -> IO(Initial):
+  do IO<Initial>:
+    r : Result<&1,&1,U32 & String,U32 & (String & String)> <-
+      Process.run(program,["preview"],address,655361,18000)
+    return preview(r)
+
+def styles(program: String, url: String, raw: String) -> IO(Reply):
   do IO<Reply>:
     r : Result<&1,&1,U32 & String,U32 & (String & String)> <-
-      Process.run(program,[],address,524288,18000)
+      Process.run(program,["styles"],url ++ "\n" ++ raw,524288,6500)
     return answer(r)

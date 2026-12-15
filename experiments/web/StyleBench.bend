@@ -4,6 +4,8 @@ import ../navigation/Mobile.bend as Pixel
 import ./Browser.bend as B
 import ./Content.bend as C
 import ./StyledHtml.bend as H
+import ./Sheets.bend as X
+import ./Cascade.bend as Rules
 import ./View.bend as V
 import ../navigation/History.bend as History
 import ../navigation/Pages.bend as D
@@ -22,11 +24,22 @@ def paragraphs(n: Nat, +s: String) -> String:
 def markup(css: String, seed: String) -> String:
   "<!doctype html><head>" ++ css ++ "</head><body><h1>One day by the sea</h1><a href='/two'>Next page</a>" ++ paragraphs(48n,seed) ++ "</body>"
 
-def sheet() -> String:
-  "<style>body{margin:26px auto;max-width:620px;background:#fbfaf5;color:#293840;font-size:18px;line-height:29px} h1{font-size:44px;line-height:56px;margin:10px 0 0;color:#142933}a{font-weight:bold;color:#005e54;font-size:22px;line-height:35px;margin-top:18px}p.copy{margin:15px 0 0}</style>"
+def css() -> String:
+  "body{margin:26px auto;max-width:620px;background:#fbfaf5;color:#293840;font-size:18px;line-height:29px} h1{font-size:44px;line-height:56px;margin:10px 0 0;color:#142933}a{font-weight:bold;color:#005e54;font-size:22px;line-height:35px;margin-top:18px}p.copy{margin:15px 0 0}"
 
-def reply(html: String) -> C.Reply:
-  data = H.read(U.Abs{"https","site.test",443,"/one"},html)
+def sheet() -> String:
+  "<style>" ++ css() ++ "</style>"
+
+# Resolve a fixture in memory. No network latency enters a scroll sample.
+def resolved(linked: Bool, html: String) -> String:
+  match linked:
+    case True{}:
+      page = H.parse(U.Abs{"https","site.test",443,"/one"},html)
+      H.render(page,[X.Sheet{"https://site.test/theme.css",Rules.unsorted(css())}])
+    case False{}: H.read(U.Abs{"https","site.test",443,"/one"},html)
+
+def reply(html: String, linked: Bool) -> C.Reply:
+  data = resolved(linked,html)
   C.decode(String.lines("OK\thttps://site.test/one\n" ++ data))
 
 def page(s: B.State) -> B.Page:
@@ -54,14 +67,14 @@ def scroll(n: Nat, +s: B.State, +fs: F.Fonts, +cfg: B.Config, old: List<&2,R.Run
         IO.print("scroll " ++ U32.show(M.elapsed(now,prev)))
         scroll(m,next,fs,cfg,runs,now)
 
-def run(css: String, +cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
+def run(+source: String, +cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
   +one = History.visit(History.start(),D.Web{"https://site.test/one"})
   +second = C.decode(String.lines("OK\thttps://site.test/two\nT\tSecond page"))
   +s = B.initial(cfg)
   do IO<Unit>:
     +t : Nat <- IO.now()
-    html : String = markup(css,"N")
-    +first : B.State = B.land(reply(html),page(s),one,cfg,False{})
+    html : String = markup(source,"N")
+    +first : B.State = B.land(reply(html,String.starts_with(source,"<link")),page(s),one,cfg,False{})
     Q.assert(String.eq(B.current(page(first)),"https://site.test/one"),"load")
     +parsed : Nat <- IO.now()
     runs : List<&2,R.Run> <- check(draw(first,fs,[]))
@@ -79,6 +92,7 @@ def run(css: String, +cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
 def choose(xs: List<String>) -> String:
   match xs:
     case _ <> "plain" <> Nil{}: ""
+    case _ <> "linked" <> Nil{}: "<link rel='stylesheet' href='theme.css'>"
     case _: sheet()
 
 def main() -> IO(Unit):

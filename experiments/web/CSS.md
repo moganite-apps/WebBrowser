@@ -4,15 +4,15 @@ Open the [W3C HTML guide](https://www.w3.org/MarkUp/Guide/) or [Example Domain](
 
 ## Scope
 
-- [Styles](StyledHtml.bend) come from HTML `style` attributes and embedded `<style>` elements. Only unqualified, screen and all sheets participate. A page without these sources keeps the [reader path](Html.bend). No additional network requests.
+- [Styles](StyledHtml.bend) come from HTML `style` attributes and embedded `<style>` elements. Only unqualified, screen and all sheets participate. A page without these sources starts on the [reader path](Html.bend). Eligible [linked styles](EXTERNAL.md) can update it later.
 - [Selectors](Cascade.bend) cover type, universal, a class or ID optionally qualified by type, comma lists and descendant chains up to four components. The [cascade](https://www.w3.org/TR/css-cascade-5/#cascade-sorting) accounts for importance, inline precedence, [specificity](https://www.w3.org/TR/selectors-4/#specificity-rules) and source order. Unsupported values are dropped. The window reuses the last decoded style only when consecutive blocks have identical serialized values. Selector matching runs in the worker.
 - [Values](Values.bend) include opaque hex, integer RGB triples, basic names and the light branch of simple `light-dark()` pairs. [Block layout](WebLayout.bend) uses positive px, em, rem (16 px root), %, vh and auto side margins. It supports width, max-width, margin, padding, background, font size and weight, line height, alignment, underline and `display:none`. The foreground text uses Inter with two weights.
-- The page is still a sequence of text and link blocks. Inline runs can break onto separate lines. Nested containers do not create independent formatting contexts. No external sheets, complex selectors, conditional rules, negative margins, web fonts, flexbox, grid, images or JavaScript.
-- Limits include 32,768 CSS characters, 128 blocks, 192 selectors, 64 declarations per block, 16 levels of selector context and font sizes of 8–96 logical pixels. This remains a bounded subset of CSS.
+- The page is still a sequence of text and link blocks. Inline runs can break onto separate lines. Nested containers do not create independent formatting contexts. No complex selectors, conditional rules, negative margins, web fonts, flexbox, grid, images or JavaScript.
+- Limits include 32,768 embedded CSS characters, 128 blocks per sheet, 192 selectors, 64 declarations per block, 16 levels of selector context and font sizes of 8–96 logical pixels. This remains a bounded subset of CSS.
 
 ## Checks
 
-Use the [same compiler, packages and fonts](BROWSING.md#reproduce). All test programs and fixtures are Bend. The online run fetches two public pages. The offline test checks hidden content, consecutive styles, link edges, wrapped links, history, reflow and the actual pixels of a colored block. At 2× it compares every visible pixel from the opening and scrolling rasterizers on the same styled input.
+See [external CSS checks](EXTERNAL.md) for the newer comparison. Use the [same compiler, packages and fonts](BROWSING.md#reproduce). All test programs and fixtures are Bend. The online run fetches two public pages. The offline test checks hidden content, consecutive styles, link edges, wrapped links, history, reflow and the actual pixels of a colored block. At 2× it compares every visible pixel from the opening and scrolling rasterizers on the same styled input.
 
 ```sh
 for name in CssCheck StyleViewCheck StyleBench; do
@@ -28,9 +28,9 @@ build/web/StyleBench +RTS --gpu-build -RTS
 /usr/bin/time -l build/web/StyleBench +RTS --gpu on -RTS plain
 ```
 
-## Measurement
+## Measurement at revision `0137cda`
 
-[StyleBench](StyleBench.bend) uses the same generated 48 paragraphs at 800 × 560 points and 2× scale. The styled fixture requests the previous reader's column width, text sizes, line heights and gaps. Colors, underlines and the progress line can differ. The plain fixture removes the sheet. To reproduce the earlier binary, put the same benchmark in revision `0b885d0` and substitute `./Html.bend` for `./StyledHtml.bend` in its import.
+[StyleBench](StyleBench.bend) uses the same generated 48 paragraphs at 800 × 560 points and 2× scale. The styled fixture requests the previous reader's column width, text sizes, line heights and gaps. Colors, underlines and the progress line can differ. The plain fixture removes the sheet. To reproduce the earlier binary, put the benchmark from `0137cda` in revision `0b885d0` and substitute `./Html.bend` for `./StyledHtml.bend` in its import.
 
 The load interval covers HTML, CSS, serialization, decode and layout. Paint is the first document raster. Sixteen 64-point scroll steps reuse visible glyphs. Back includes restoring an in-memory document, layout and painting at offset 1,024. The harness combines the worker and window in one process to exclude network variance and process startup. It does not measure presentation or the live app's combined memory. All steps retain stalls. See [raw runs](css-runs.tsv).
 

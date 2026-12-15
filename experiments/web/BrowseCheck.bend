@@ -42,20 +42,18 @@ def wait(n: Nat, s: B.State, +cfg: B.Config) -> IO(B.State):
         next : B.State <- B.tick(state,cfg)
         wait(m,next,cfg)
 
-def first(xs: List<&2,L.Box>) -> U32:
+def position(xs: List<&2,L.Box>, margin: U32, offset: F32) -> List<Event>:
   match xs:
-    case Nil{}:
-      0
-    case L.Box{1,to,y,w,x,height} <> tail:
-      y
-    case other <> rest:
-      first(rest)
+    case Nil{}: []
+    case L.Box{1,to,y,w,x,h} <> tail:
+      left = (U32.to_f32((margin + x : U32)) + 4.0 : F32)
+      top = (U32.to_f32(y) + 52.0 + U32.to_f32(h) / 2.0 - offset : F32)
+      Test.click((left * 2.0 : F32),(top * 2.0 : F32))
+    case other <> rest: position(rest,margin,offset)
 
-def rect(s: B.State) -> List<Event>:
-  B.State{B.Page{m,i,+l,r},mode,cmd} = s
-  +x = (U32.to_f32(L.left(L.page(l))) + 4.0 : F32)
-  +y = (U32.to_f32(first(L.links(l))) + 52.0 + 14.0 - H.scroll(B.history(B.Page{m,i,l,r})) : F32)
-  Test.click((x * 2.0 : F32),(y * 2.0 : F32))
+def rect(+s: B.State) -> List<Event>:
+  B.State{B.Page{m,i,+l,r,u},mode,cmd} = s
+  position(L.links(l),L.left(L.page(l)),H.scroll(history(s)))
 
 def pixels(frame: V.Frame) -> Image:
   V.Frame{img,runs} = frame

@@ -4,6 +4,7 @@ import bend-kit-url@0.4.1.0/url.bend as U
 import ./Address.bend as A
 import ./Content.bend as B
 import ./WebLayout.bend as W
+import ./Reflow.bend as R
 import ./Field.bend as E
 import ../navigation/Pages.bend as D
 import ../navigation/History.bend as H
@@ -17,20 +18,25 @@ type Config is Data:
 type Saved is Data:
   Saved{url: String, items: B.Document}
 
+type Update is Data:
+  Stable{}
+  Pending{job: Chan(B.Reply), quiet: Nat}
+  Applied{}
+
 type Page is Data:
-  Page{model: C.Model, items: W.Paper, layout: L.Layout, recent: List<&2,Saved>}
+  Page{model: C.Model, items: W.Paper, layout: L.Layout, recent: List<&2,Saved>, update: Update}
 
 type Mode is Data:
   Reading{}
   Editing{edit: E.Edit, error: String}
-  Loading{address: String, destination: H.History, job: Chan(B.Reply)}
+  Loading{address: String, destination: H.History, job: Chan(B.Initial)}
 
 type State is Data:
   State{page: Page, mode: Mode, command: Bool}
 
 def prepared(m: C.Model, items: B.Document, recent: List<&2,Saved>, h: U32, pair: L.Layout & W.Canvas) -> Page:
   (+layout,canvas) = pair
-  Page{C.clamp(m,layout,h),W.Paper{items,canvas},layout,recent}
+  Page{C.clamp(m,layout,h),W.Paper{items,canvas},layout,recent,Stable{}}
 
 def page(+m: C.Model, +items: B.Document, recent: List<&2,Saved>, cfg: Config) -> Page:
   Config{path,fonts,w,+h,u} = cfg
@@ -39,17 +45,21 @@ def page(+m: C.Model, +items: B.Document, recent: List<&2,Saved>, cfg: Config) -
 def initial(cfg: Config) -> State:
   State{page(C.init(H.start()),B.Reader{B.home()},[],cfg),Editing{E.select(""),""},False{}}
 
+def attach(p: Page, u: Update) -> Page:
+  Page{m,i,l,r,prev} = p
+  Page{m,i,l,r,u}
+
 def resized(s: State, cfg: Config) -> State:
-  State{Page{m,W.Paper{items,canvas},l,recent},mode,cmd} = s
-  State{page(m,items,recent,cfg),mode,cmd}
+  State{Page{m,W.Paper{items,canvas},l,recent,update},mode,cmd} = s
+  State{attach(page(m,items,recent,cfg),update),mode,cmd}
 
 def history(p: Page) -> H.History:
-  Page{m,i,l,r} = p
+  Page{m,i,l,r,update} = p
   C.history(m)
 
 def released(p: Page) -> Page:
-  Page{m,i,l,r} = p
-  Page{C.init(C.history(m)),i,l,r}
+  Page{m,i,l,r,update} = p
+  Page{C.init(C.history(m)),i,l,r,update}
 
 def address(r: D.Route) -> String:
   match r:
@@ -90,7 +100,7 @@ def land(reply: B.Reply, p: Page, next: H.History, cfg: Config, cmd: Bool) -> St
     case B.Problem{why}:
       State{p,Editing{E.select(address(H.route(next))),why},cmd}
     case B.Loaded{+url,+items}:
-      Page{m,old,l,recent} = p
+      Page{m,old,l,recent,update} = p
       H.History{past,H.Entry{r,y,f},future} = next
       cache : List<&2,Saved> = Saved{url,items} <> List.take(&2,Saved,forget(recent,url),3n)
       hist : H.History = H.History{past,H.Entry{D.Web{url},y,f},future}
@@ -100,37 +110,123 @@ def path(cfg: Config) -> String:
   Config{program,fs,w,h,u} = cfg
   program
 
-def visit(p: Page, +next: H.History, +url: String, cached: Maybe<&2,B.Document>,
+# The job belongs to the displayed page. A replacement navigation closes
+# its channel, even when reloading the very same address.
+def stop(p: Page) -> IO(Unit):
+  match p:
+    case Page{m,i,l,r,Pending{job,n}}: Chan.close(B.Reply,job)
+    case _: IO.pure(Unit,Unit{})
+
+def idle(p: Page) -> Page:
+  Page{m,i,l,r,u} = p
+  Page{m,i,l,r,Stable{}}
+
+def queued(s: State) -> Bool:
+  match s:
+    case State{Page{m,i,l,r,Pending{job,n}},Reading{},cmd}: True{}
+    case _: False{}
+
+def refreshed(p: Page) -> Bool:
+  match p:
+    case Page{m,i,l,r,Applied{}}: True{}
+    case _: False{}
+
+def changed_scroll(u: Update, same: Bool) -> Update:
+  match u same:
+    case Pending{job,n} False{}: Pending{job,5n}
+    case other _: other
+
+def start(s: State, raw: String, program: String) -> IO(State):
+  match s raw:
+    case state SNil{}: IO.pure(State,state)
+    case State{+p,Reading{},cmd} data:
+      do IO<State>:
+        job : Chan(B.Reply) <- IO.fork(B.Reply,B.styles(program,current(p),data))
+        return State{attach(p,Pending{job,0n}),Reading{},cmd}
+    case state _: IO.pure(State,state)
+
+def reflow(old: Page, next: Page, height: U32) -> Page:
+  Page{m,i,l,r,u} = old
+  Page{a,paper,+layout,cache,v} = next
+  hist = R.remember(C.history(m),l,layout)
+  Page{C.clamp(C.init(hist),layout,height),paper,layout,cache,Applied{}}
+
+def replace(ok: Bool, +p: Page, +url: String, +items: B.Document, +cfg: Config) -> Page:
+  match ok:
+    case True{}:
+      Page{m,i,l,recent,prev} = p
+      Config{path,fs,w,h,u} = cfg
+      cache : List<&2,Saved> = Saved{url,items} <> List.take(&2,Saved,forget(recent,url),3n)
+      reflow(p,page(m,items,cache,cfg),h)
+    case False{}: idle(p)
+
+def apply(+p: Page, reply: B.Reply, cfg: Config) -> Page:
+  match reply:
+    case B.Loaded{+url,B.Styled{body,rows}}:
+      replace(String.eq(url,current(p)),p,url,B.Styled{body,rows},cfg)
+    case _: idle(p)
+
+def finish(p: Page, job: Chan(B.Reply), cmd: Bool, cfg: Config,
+  result: Poll<&1,&1,Maybe<&1,B.Reply>,Unit>) -> IO(State):
+  match result:
+    case Ready{Some{reply}}:
+      do IO<State>:
+        Chan.close(B.Reply,job)
+        return State{apply(p,reply,cfg),Reading{},cmd}
+    case Ready{None{}}:
+      IO.pure(State,State{idle(p),Reading{},cmd})
+    case Wait{unit}: IO.pure(State,State{p,Reading{},cmd})
+
+# A scroll burst or a held pointer must finish before geometry can move.
+def settle(p: Page, cmd: Bool, cfg: Config) -> IO(State):
+  match p:
+    case Page{m,i,l,r,Pending{job,1n+n}}:
+      IO.pure(State,State{Page{m,i,l,r,Pending{job,n}},Reading{},cmd})
+    case Page{C.Model{h,x,0,q},i,l,r,Pending{+job,0n}}:
+      do IO<State>:
+        got : Poll<&1,&1,Maybe<&1,B.Reply>,Unit> <- Chan.try_recv(B.Reply,job,0)
+        finish(Page{C.Model{h,x,0,q},i,l,r,Pending{job,0n}},job,cmd,cfg,got)
+    case other: IO.pure(State,State{other,Reading{},cmd})
+
+def request(p: Page, +next: H.History, +url: String, cached: Maybe<&2,B.Document>,
   cfg: Config, cmd: Bool) -> IO(State):
   match cached:
     case Some{items}:
       IO.pure(State,land(B.Loaded{url,items},p,next,cfg,cmd))
     case None{}:
       do IO<State>:
-        task : Chan(B.Reply) <- IO.fork(B.Reply,B.get(path(cfg),url))
+        task : Chan(B.Initial) <- IO.fork(B.Initial,B.get(path(cfg),url))
         return State{released(p),Loading{url,next,task},cmd}
+
+def visit(+p: Page, next: H.History, url: String, cached: Maybe<&2,B.Document>, cfg: Config, cmd: Bool) -> IO(State):
+  do IO<State>:
+    stop(p)
+    request(idle(p),next,url,cached,cfg,cmd)
 
 def go(target: D.Route, p: Page, next: H.History, +cfg: Config, cmd: Bool) -> IO(State):
   match target:
     case D.Web{+url}:
-      Page{m,i,l,+cache} = p
-      visit(Page{m,i,l,cache},next,url,find(cache,url),cfg,cmd)
+      Page{m,i,l,+cache,u} = p
+      visit(Page{m,i,l,cache,u},next,url,find(cache,url),cfg,cmd)
     case _:
-      Page{m,i,l,cache} = p
-      IO.pure(State,State{page(C.init(next),B.Reader{B.home()},cache,cfg),Reading{},cmd})
+      Page{m,i,l,cache,u} = p
+      do IO<State>:
+        stop(Page{m,i,l,[],u})
+        return State{page(C.init(next),B.Reader{B.home()},cache,cfg),Reading{},cmd}
 
-def changed(same: Bool, p: Page, m: C.Model, cfg: Config, cmd: Bool) -> IO(State):
+def changed(same: Bool, p: Page, +m: C.Model, cfg: Config, cmd: Bool) -> IO(State):
   match same:
     case True{}:
-      Page{old,i,+l,r} = p
+      Page{old,i,+l,r,update} = p
       Config{program,fs,w,h,u} = cfg
-      IO.pure(State,State{Page{C.clamp(m,l,h),i,l,r},Reading{},cmd})
+      u2 = changed_scroll(update,F32.is_eq(H.scroll(C.history(old)),H.scroll(C.history(m))))
+      IO.pure(State,State{Page{C.clamp(m,l,h),i,l,r,u2},Reading{},cmd})
     case False{}:
       +next = C.history(m)
       go(H.route(next),p,next,cfg,cmd)
 
 def control(+p: Page, e: Event, +cfg: Config, cmd: Bool) -> IO(State):
-  Page{m,i,l,r} = p
+  Page{m,i,l,r,update} = p
   Config{path,fs,w,h,u} = cfg
   +next = C.event(e,m,l,h,U32.to_f32(u))
   changed(D.same(H.route(history(p)),H.route(C.history(next))),p,next,cfg,cmd)
@@ -148,15 +244,15 @@ def submit(+p: Page, raw: String, parsed: Maybe<&2,U.Abs>, cfg: Config, cmd: Boo
 def enter(p: Page, +raw: String, cfg: Config, cmd: Bool) -> IO(State):
   submit(p,raw,A.address(raw),cfg,cmd)
 
-def poll(p: Page, url: String, next: H.History, +job: Chan(B.Reply), cmd: Bool,
-  cfg: Config, result: Poll<&1,&1,Maybe<&1,B.Reply>,Unit>) -> IO(State):
+def poll(p: Page, url: String, next: H.History, +job: Chan(B.Initial), cmd: Bool,
+  +cfg: Config, result: Poll<&1,&1,Maybe<&1,B.Initial>,Unit>) -> IO(State):
   match result:
     case Wait{u}:
       IO.pure(State,State{p,Loading{url,next,job},cmd})
-    case Ready{Some{reply}}:
+    case Ready{Some{B.Initial{reply,raw}}}:
       do IO<State>:
-        Chan.close(B.Reply,job)
-        return land(reply,p,next,cfg,cmd)
+        Chan.close(B.Initial,job)
+        start(land(reply,p,next,cfg,cmd),raw,path(cfg))
     case Ready{None{}}:
       IO.pure(State,State{p,Editing{E.select(url),"A leitura foi interrompida."},cmd})
 
@@ -164,15 +260,16 @@ def tick(s: State, cfg: Config) -> IO(State):
   match s:
     case State{p,Loading{url,next,+job},cmd}:
       do IO<State>:
-        got : Poll<&1,&1,Maybe<&1,B.Reply>,Unit> <- Chan.try_recv(B.Reply,job,0)
+        got : Poll<&1,&1,Maybe<&1,B.Initial>,Unit> <- Chan.try_recv(B.Initial,job,0)
         poll(p,url,next,job,cmd,cfg,got)
+    case State{p,Reading{},cmd}: settle(p,cmd,cfg)
     case other:
       IO.pure(State,other)
 
 def cancel(m: Mode) -> IO(Unit):
   match m:
     case Loading{url,next,job}:
-      Chan.close(B.Reply,job)
+      Chan.close(B.Initial,job)
     case _:
       IO.pure(Unit,Unit{})
 

@@ -31,7 +31,7 @@ def article() -> String:
     ++ "<a id='next' href='/two'>Próxima leitura</a></body>"
 
 def layout(s: B.State) -> L.Layout:
-  B.State{B.Page{m,i,l,r},mode,c} = s
+  B.State{B.Page{m,i,l,r,u},mode,c} = s
   l
 
 def position(xs: List<&2,L.Box>, +l: L.Layout, +scale: F32) -> IO(List<Event>):
@@ -96,7 +96,8 @@ def offline(+fs: F.Fonts, +cfg: B.Config) -> IO(Unit):
   +s = B.land(r,Test.page(saved),H.visit(H.start(),D.Web{one}),cfg,False{})
   +narrow = B.resized(s,B.Config{"",fs,380,508,1})
   do IO<Unit>:
-    Q.assert(siblings() && wrapped(cfg),"sibling cache or wrapped link")
+    Q.assert(siblings(),"sibling cache")
+    Q.assert(wrapped(cfg),"wrapped link with multiple inline declarations")
     Q.assert(Bool.not(String.contains(data,"hidden")) && String.starts_with(data,"CSS\t"),"display none")
     Q.assert((L.count(layout(s)) > 0 : U32),"missing layout")
     events : List<Event> <- position(L.links(layout(s)),layout(s),2.0)

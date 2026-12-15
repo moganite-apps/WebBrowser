@@ -29,10 +29,17 @@ def same_mode(a: B.Mode, b: B.Mode) -> Bool:
     case _ _:
       False{}
 
+def same_update(a: B.Update, b: B.Update) -> Bool:
+  match a b:
+    case B.Applied{} B.Applied{}: True{}
+    case B.Applied{} _: False{}
+    case _ B.Applied{}: False{}
+    case _ _: True{}
+
 def same(s: B.State, t: B.State) -> Bool:
-  B.State{B.Page{a,i,l,r},x,c} = s
-  B.State{B.Page{b,j,k,q},y,d} = t
-  W.same(a,b) && same_mode(x,y)
+  B.State{B.Page{a,i,l,r,u},x,c} = s
+  B.State{B.Page{b,j,k,z,v},y,d} = t
+  W.same(a,b) && same_mode(x,y) && same_update(u,v)
 
 def message(m: B.Mode) -> String:
   match m:
@@ -44,9 +51,10 @@ def message(m: B.Mode) -> String:
       ""
 
 def reuse(s: B.State, t: B.State) -> Bool:
-  B.State{a,x,c} = s
-  B.State{b,y,d} = t
+  B.State{+a,x,c} = s
+  B.State{+b,y,d} = t
   String.eq(B.current(a),B.current(b)) && String.eq(message(x),message(y))
+    && U32.is_eq(Bool.to_u32(B.refreshed(a)),Bool.to_u32(B.refreshed(b)))
 
 def active(m: B.Mode) -> Bool:
   match m:
@@ -127,7 +135,7 @@ type Frame is Data:
   Frame{image: Image, runs: List<&2,R.Run>}
 
 def document(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
-  B.State{B.Page{+m,i,L.Layout{F.Page{+x,+len,lines},links,n},cache},+mode,cmd} = s
+  B.State{B.Page{+m,i,L.Layout{F.Page{+x,+len,lines},links,n},cache,pending},+mode,cmd} = s
   value = Events.value(s)
   +top = C.offset(m)
   +vh = P.height(h,u)
@@ -142,7 +150,7 @@ def document(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, 
 
 def draw(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
   match s:
-    case B.State{B.Page{m,i,l,r},B.Loading{+url,d,j},c}:
+    case B.State{B.Page{m,i,l,r,pending},B.Loading{+url,d,j},c}:
       +scale = U32.to_f32(u)
       paper : D.Prims = D.PBox{0.0,0.0,U32.to_f32(w),U32.to_f32(h),0.0,0.986,0.982,0.962,1.0,D.PNil{}}
       content = note("Carregando…",fs,w,scale,paper)

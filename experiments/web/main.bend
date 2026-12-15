@@ -37,7 +37,7 @@ def event(code: U32, win: Window, +s: B.State, e: Event, cfg: B.Config) -> IO(Wi
 def pending(s: B.State) -> Bool:
   match s:
     case B.State{p,B.Loading{u,h,ch},cmd}: True{}
-    case _: False{}
+    case other: B.queued(other)
 
 def batch(xs: List<Event>, pair: Window & B.State, +cfg: B.Config, poll: Bool) -> IO(Window & B.State & Bool):
   match xs pair:
@@ -85,6 +85,7 @@ def next_frame(pair: Window & B.State & Bool, +old: B.State, previous: Image, ru
   match pair:
     case Tuple{win,Tuple{B.State{p,mode,cmd},True{}}}:
       do IO<Unit>:
+        B.stop(p)
         B.cancel(mode)
         Window.close(win)
     case Tuple{win,Tuple{+s,False{}}}:
