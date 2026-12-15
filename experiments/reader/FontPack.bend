@@ -42,44 +42,79 @@ def float(bits: U32) -> F32:
   U32{data} = bits
   F32{data}
 
-def at(xs: List<&2, U32>, offset: U32) -> F32:
-  float(F.B.at32(F.B.drop(xs, offset)))
+def value(a: U32, b: U32, c: U32, d: U32) -> F32:
+  float((a << 24n .|. b << 16n .|. c << 8n .|. d : U32))
 
-def entries(fuel: Nat, xs: List<&2, U32>, q: F.Quads, +gs: List<&2, F.Glyph>,
-  asc: F32, desc: F32) -> Maybe<&2, F.Face>:
-  match fuel xs q:
-    case _ 255 <> Nil{} F.QNil{}:
-      expected = (256 + F.Extra.len(F.Extra.all()) : U32)
-      Bool.pick(Maybe<&2, F.Face>, Nat.is_eq(List.length(&2, F.Glyph, gs), U32.to_nat(expected)),
-        Some{F.Face{asc, desc, gs}}, None{})
-    case 1n+n 0 <> +tail shape:
-      entries(n, F.B.drop(tail,4), F.QNil{}, F.Glyph{at(tail,0),shape} <> gs, asc, desc)
-    case 1n+n 1 <> +tail shape:
-      entries(n, F.B.drop(tail,24), F.QCon{at(tail,0),at(tail,4),at(tail,8),
-        at(tail,12),at(tail,16),at(tail,20),shape}, gs, asc, desc)
-    case _ _ _:
-      None{}
+type Parts is Data:
+  Parts{tail: List<&2, U32>, q: F.Quads, gs: List<&2, F.Glyph>}
 
-def checked(ok: Bool, +body: List<&2, U32>) -> Maybe<&2, F.Face>:
-  match ok:
-    case True{}:
-      entries(24000n, F.B.drop(body,8), F.QNil{}, [], at(body,0), at(body,4))
-    case False{}:
-      None{}
+# A record may cross an IO boundary. Retain at most 24 incomplete bytes.
+def unpack(xs: List<&2, U32>, q: F.Quads, gs: List<&2, F.Glyph>) -> Parts:
+  match xs:
+    case 0 <> a <> b <> c <> d <> rest:
+      unpack(rest, F.QNil{}, F.Glyph{value(a,b,c,d),q} <> gs)
+    case 1 <> a0 <> a1 <> a2 <> a3 <> b0 <> b1 <> b2 <> b3 <> c0 <> c1 <> c2 <> c3 <>
+        d0 <> d1 <> d2 <> d3 <> e0 <> e1 <> e2 <> e3 <> f0 <> f1 <> f2 <> f3 <> rest:
+      unpack(rest, F.QCon{value(a0,a1,a2,a3),value(b0,b1,b2,b3),value(c0,c1,c2,c3),
+        value(d0,d1,d2,d3),value(e0,e1,e2,e3),value(f0,f1,f2,f3),q}, gs)
+    case tail:
+      Parts{tail,q,gs}
 
-def decode(bytes: List<&2, U32>, id: U32) -> Maybe<&2, F.Face>:
+type Stream is Data:
+  Reading{parts: Parts, hash: U32}
+  End{parts: Parts, hash: U32}
+  Bad{}
+
+def next(+p: Parts, h: U32) -> Stream:
+  Parts{tail, q, gs} = p
+  Bool.pick(Stream, Nat.is_le(List.length(&2,U32,tail),24n), Reading{p,h}, Bad{})
+
+def feed(parts: Parts, hash: U32, bytes: List<&2, U32>) -> Stream:
+  Parts{carry, shape, gs} = parts
   match bytes:
-    case 66 <> 66 <> 70 <> 1 <> slot <> +rest:
-      +body = F.B.drop(rest,4)
-      checked(U32.is_eq(slot,id) && U32.is_eq(F.B.at32(rest), checksum(body,2166136261)), body)
-    case _:
+    case Nil{}:
+      End{Parts{carry,shape,gs},hash}
+    case +h <> +tail:
+      next(unpack(List.append(&2,U32,carry,h <> tail),shape,gs),checksum(h <> tail,hash))
+
+def chunk(pair: File & Result<&1, &1, U32 & String, List<&2, U32>>, p: Parts,
+  h: U32, k: File -> Stream -> IO(Stream)) -> IO(Stream):
+  (file,r) = pair
+  match r:
+    case Fail{why}:
+      k(file,Bad{})
+    case Done{bytes}:
+      k(file,feed(p,h,bytes))
+
+def pump(n: Nat, file: File, state: Stream) -> IO(Stream):
+  match n state:
+    case 1n+m Reading{parts,hash}:
+      do IO<Stream>:
+        data : File & Result<&1, &1, U32 & String, List<&2,U32>> <- File.read_bytes(file,8192)
+        chunk(data,parts,hash,f => s => pump(m,f,s))
+    case _ result:
+      do IO<Stream>:
+        File.close(file)
+        return result
+
+def finish(stream: Stream, +header: List<&2,U32>, id: U32) -> Maybe<&2,F.Face>:
+  match stream header:
+    case End{Parts{255 <> Nil{},F.QNil{},+gs},hash} 66 <> 66 <> 70 <> 1 <> slot <> +rest:
+      expected = (256 + F.Extra.len(F.Extra.all()) : U32)
+      ok = U32.is_eq(id,slot) && U32.is_eq(hash,F.B.at32(rest))
+        && Nat.is_eq(List.length(&2,F.Glyph,gs),U32.to_nat(expected))
+      Bool.pick(Maybe<&2,F.Face>,ok,Some{F.Face{float(F.B.at32(F.B.drop(rest,4))),
+        float(F.B.at32(F.B.drop(rest,8))),gs}},None{})
+    case _ _:
       None{}
 
-def finish(pair: File & Result<&1, &1, U32 & String, List<&2, U32>>, id: U32) -> IO(Maybe<&2, F.Face>):
-  (f, r) = pair
-  do IO<Maybe<&2, F.Face>>:
-    File.close(f)
-    return decode(Result.default(&1, &1, U32 & String, List<&2, U32>, r, []), id)
+def start(pair: File & Result<&1,&1,U32 & String,List<&2,U32>>, id: U32) -> IO(Maybe<&2,F.Face>):
+  (file,r) = pair
+  +header = Result.default(&1,&1,U32 & String,List<&2,U32>,r,[])
+  hash = checksum(F.B.drop(header,9),2166136261)
+  do IO<Maybe<&2,F.Face>>:
+    state : Stream <- pump(65n,file,Reading{Parts{[],F.QNil{},[]},hash})
+    return finish(state,header,id)
 
 def opened(r: Result<&1, &1, U32 & String, File>, id: U32) -> IO(Maybe<&2, F.Face>):
   match r:
@@ -87,8 +122,8 @@ def opened(r: Result<&1, &1, U32 & String, File>, id: U32) -> IO(Maybe<&2, F.Fac
       IO.pure(Maybe<&2, F.Face>, None{})
     case Done{file}:
       do IO<Maybe<&2, F.Face>>:
-        data : File & Result<&1, &1, U32 & String, List<&2, U32>> <- File.read_bytes(file, 524288)
-        finish(data, id)
+        header : File & Result<&1, &1, U32 & String, List<&2, U32>> <- File.read_bytes(file,17)
+        start(header,id)
 
 def read(path: String, id: U32) -> IO(Maybe<&2, F.Face>):
   do IO<Maybe<&2, F.Face>>:

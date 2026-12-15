@@ -43,8 +43,12 @@ def pack(+stem: String, +id: U32) -> IO(Unit):
     finish(wrote)
     face : Maybe<&2, F.Face> <- K.read(target,id)
     verified(face,bytes,id)
-    C.assert(absent(K.decode(bytes,(id + 1 : U32))) && absent(K.decode(List.take(&2,U32,bytes,64n),id)),
-      "wrong font or truncated resource accepted")
+    wrong : Maybe<&2,F.Face> <- K.read(target,(id + 1 : U32))
+    bad : File <- IO.try(File,File.open("build/reader/invalid.bbf","w"))
+    truncated : File & Result<&1,&1,U32 & String,Unit> <- File.write_bytes(bad,List.take(&2,U32,bytes,64n))
+    finish(truncated)
+    short : Maybe<&2,F.Face> <- K.read("build/reader/invalid.bbf",id)
+    C.assert(absent(wrong) && absent(short), "wrong font or truncated resource accepted")
     IO.print("PASS " ++ stem ++ " bytes=" ++ Nat.show(List.length(&2,U32,bytes)))
 
 def main() -> IO(Unit):
