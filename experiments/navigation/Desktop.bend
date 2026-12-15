@@ -84,7 +84,7 @@ def start(pair: Window & U32, +cfg: S.Config, n: Nat) -> IO(Unit):
 
 def window() -> IO(Window):
   do IO<Window>:
-    win : Window <- IO.try(Window,Window.open("Bend Browser   /   Caderno de rua",800,560))
+    win : Window <- IO.try(Window,Window.open("Caderno de rua",800,560))
     Window.limits(win,360,292,1440,960)
 
 def run(path: String, native: Bool, reuse: Bool, n: Nat) -> IO(Unit):

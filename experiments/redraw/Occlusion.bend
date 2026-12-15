@@ -64,14 +64,14 @@ def run(back: Bool, cover: Bool, edge: Bool) -> IO(Unit):
   match back cover edge:
     case True{} _ _:
       do IO<Unit>:
-        w : Window <- IO.try(Window, Window.open("Bend   /   Presentation trace", 800, 500))
+        w : Window <- IO.try(Window, Window.open("Presentation trace", 800, 500))
         pair : Window & U32 <- Window.scale(w, True{})
         target(pair)
     case _ False{} False{}:
       IO.die(Unit, 2, "Usage: occlusion target|cover|edge")
     case _ cycle _:
       do IO<Unit>:
-        w : Window <- IO.try(Window, Window.open("Bend   /   Visibility control   ·   Esc to close", 860, 560))
+        w : Window <- IO.try(Window, Window.open("Visibility control   ·   Esc to close", 860, 560))
         now : Nat <- IO.now()
         front(400n, False{}, w, now, cycle, 860)
 

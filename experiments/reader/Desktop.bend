@@ -40,7 +40,7 @@ def limit(s: P.Sheet, h: U32) -> F32:
   U32.to_f32(L.bottom(page, (h / u : U32)))
 
 def title(cache: Bool) -> String:
-  "Bend Browser   /   Leitura    ·    " ++ Bool.pick(String, cache, "Com cache", "Sem cache")
+  "Leitura    ·    " ++ Bool.pick(String, cache, "Com cache", "Sem cache")
     ++ "    ·    C para alternar"
 
 def rename(change: Bool, win: Window, m: Bool) -> IO(Window):

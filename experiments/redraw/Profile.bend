@@ -138,7 +138,7 @@ def ready(pair: Window & U32, wanted: U32, modes: List<&2, Mode>,
 def run(+u: U32, modes: List<&2, Mode>, finish: List<&2, Run> -> IO(Unit)) -> IO(Unit):
   do IO<Unit>:
     w : Window <- D.open()
-    win : Window <- Window.set_title(w, "Bend Browser    /    Frame profile    ·    Esc to stop")
+    win : Window <- Window.set_title(w, "Frame profile    ·    Esc to stop")
     info : Window & U32 <- Window.scale(win, U32.is_eq(u, 2))
     ready(info, u, modes, finish)
 

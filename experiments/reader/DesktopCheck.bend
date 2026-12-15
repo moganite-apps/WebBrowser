@@ -60,6 +60,6 @@ def main() -> IO(Unit):
   do IO<Unit>:
     controls()
     book : D.Book <- D.load("")
-    win : Window <- IO.try(Window, Window.open("Bend Browser   /   Reader check", 800, 560))
+    win : Window <- IO.try(Window, Window.open("Reader check", 800, 560))
     pair : Window & U32 <- Window.scale(win, True{})
     start(pair, book)

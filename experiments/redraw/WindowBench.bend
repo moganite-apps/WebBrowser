@@ -59,7 +59,7 @@ def ready(pair: Window & U32, +part: Bool, wanted: U32) -> IO(Unit):
 def run(part: Bool, +u: U32) -> IO(Unit):
   do IO<Unit>:
     w : Window <- D.open()
-    win : Window <- Window.set_title(w, "Bend Browser    /    Frame timing    ·    Esc to stop")
+    win : Window <- Window.set_title(w, "Frame timing    ·    Esc to stop")
     info : Window & U32 <- Window.scale(win, U32.is_eq(u, 2))
     ready(info, part, u)
 

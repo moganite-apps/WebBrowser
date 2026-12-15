@@ -60,7 +60,7 @@ def events(xs: List<Event>, i: Input, +w: U32) -> Input:
       events(tail, event(e, i, w), w)
 
 def title(part: Bool, u: U32) -> String:
-  "Bend Browser   /   Sunset    ·    " ++ Bool.pick(String, part, "Partial", "Full") ++
+  "Sunset    ·    " ++ Bool.pick(String, part, "Partial", "Full") ++
     "    ·    " ++ U32.show(u) ++ "x    |    Drag or use arrows    ·    Space switches mode"
 
 def retitle(change: Bool, w: Window, part: Bool, u: U32) -> IO(Window):
@@ -118,7 +118,7 @@ def start(pair: Window & U32) -> IO(Unit):
 
 def open() -> IO(Window):
   do IO<Window>:
-    w : Window <- IO.try(Window, Window.open("Bend Browser", 800, 500))
+    w : Window <- IO.try(Window, Window.open("Sunset", 800, 500))
     Window.limits(w, 320, 200, 1600, 1000)
 
 def run(native: Bool) -> IO(Unit):

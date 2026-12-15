@@ -25,5 +25,5 @@ def cycle(n: Nat, win: Window, close: Bool) -> IO(Unit):
 
 def main() -> IO(Unit):
   do IO<Unit>:
-    win : Window <- IO.try(Window, Window.open("Bend   /   Stationary cover", 860, 560))
+    win : Window <- IO.try(Window, Window.open("Stationary cover", 860, 560))
     cycle(4n, win, False{})

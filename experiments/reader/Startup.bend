@@ -71,7 +71,7 @@ def run(cache: Bool, +label: String) -> IO(Unit):
     c : Nat <- IO.now()
     page : L.Page <- IO.pure(L.Page, L.page(blocks, fs, 800))
     d : Nat <- IO.now()
-    win : Window <- IO.try(Window, Window.open("Bend Browser   /   Opening and first scroll", 800, 560))
+    win : Window <- IO.try(Window, Window.open("Opening and first scroll", 800, 560))
     pair : Window & U32 <- Window.scale(win, True{})
     first(pair, page, cache, label, a, b, c, d)
 

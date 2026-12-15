@@ -1,4 +1,4 @@
-# Bend Browser — Product Vision & Technical Direction
+# Browser — Product Vision & Technical Direction
 
 ## 1. Project Vision
 

@@ -33,6 +33,6 @@ def loop(fuel: Nat, stop: Bool, +start: Nat, win: Window, image: Image) -> IO(Un
 
 def main() -> IO(Unit):
   do IO<Unit>:
-    win : Window <- IO.try(Window, Window.open("Bend   /   Visibility check   ·   Esc to close", 860, 560))
+    win : Window <- IO.try(Window, Window.open("Visibility check   ·   Esc to close", 860, 560))
     start : Nat <- IO.now()
     loop(120n, False{}, start, win, Pix{1582904})

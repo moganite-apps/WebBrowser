@@ -118,7 +118,7 @@ def run(+mode: Bool, +u: U32) -> IO(Unit):
     blocks : List<&2, A.Block> <- A.load()
     fs : L.Fonts <- L.fonts()
     page : L.Page <- IO.pure(L.Page, L.page(blocks, fs, 800))
-    win : Window <- IO.try(Window, Window.open("Bend Browser   /   Scroll test   ·   Esc to stop", 800, 560))
+    win : Window <- IO.try(Window, Window.open("Scroll test   ·   Esc to stop", 800, 560))
     scaled : Window & U32 <- Window.scale(win, U32.is_eq(u, 2))
     first(scaled, page, u, mode, start)
 
