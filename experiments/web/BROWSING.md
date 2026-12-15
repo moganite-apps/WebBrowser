@@ -4,7 +4,7 @@ Type `www.iana.org`, press Return, scroll a little and click **Learn more.** On 
 
 Click the address or press ⌘L to replace it. Paste with ⌘V, reload with ⌘R and use Esc to discard an edit or pending result. Tab focuses links and Return follows the focused link. ⌘[ and ⌘] traverse history.
 
-This is a text reader for public pages. It displays headings, paragraphs and links from static HTML or plain text. It skips scripts, styles, images and forms. No sign-in, fragment scrolling or persistent history. URLs default to HTTPS. Explicit HTTP is unencrypted. The helper verifies TLS and rejects HTTPS redirects to HTTP.
+Try the [W3C HTML guide](https://www.w3.org/MarkUp/Guide/) to see [embedded CSS](CSS.md) in the text reader. It displays headings, paragraphs and links from static HTML or plain text. Scripts, images, external stylesheets and forms are still unsupported. No sign-in, fragment scrolling or persistent history. URLs default to HTTPS. Explicit HTTP is unencrypted. The helper verifies TLS and rejects HTTPS redirects to HTTP.
 
 ## How it works
 

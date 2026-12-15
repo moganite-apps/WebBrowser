@@ -5,7 +5,7 @@ import ../reader/Article.bend as A
 import ../reader/Flow.bend as L
 
 type Box is Data:
-  Box{id: U32, to: D.Route, top: U32, width: F32}
+  Box{id: U32, to: D.Route, top: U32, width: F32, left: U32, height: U32}
 
 type Layout is Data:
   Layout{page: L.Page, links: List<&2, Box>, count: U32}
@@ -38,7 +38,7 @@ def boxes(rows: List<&2,L.Line>, +id: U32, +target: D.Route,
     case Nil{}:
       out
     case L.Line{y,st,s} <> rest:
-      boxes(rest,id,target,Box{id,target,y,L.measure(st,s)} <> out)
+      boxes(rest,id,target,Box{id,target,y,L.measure(st,s),0,line_height()} <> out)
 
 def paragraph(+st: L.Style, text: String, col: U32, pen: L.Pen) -> L.Pen:
   parts = List.filter(~String, ~L.nonempty, String.split(text, ' '))
@@ -82,7 +82,7 @@ def target(xs: List<&2,Box>, +id: U32) -> Maybe<&2, D.Route>:
   match xs:
     case Nil{}:
       None{}
-    case Box{k,to,y,width} <> rest:
+    case Box{k,to,y,width,x,h} <> rest:
       Bool.pick(Maybe<&2,D.Route>,U32.is_eq(k,id),Some{to},target(rest,id))
 
 # Convert from window pixels before hit testing. Right and bottom are exclusive.
@@ -90,8 +90,8 @@ def hit(xs: List<&2,Box>, +x: F32, +y: F32) -> U32:
   match xs:
     case Nil{}:
       0
-    case Box{id,to,+top,w} <> rest:
-      inside = ((x >= 0.0) && (x < w) && (y >= U32.to_f32(top)) && (y < U32.to_f32((top + line_height() : U32))) : F32)
+    case Box{id,to,+top,w,+left,h} <> rest:
+      inside = ((x >= U32.to_f32(left)) && (x < U32.to_f32(left) + w) && (y >= U32.to_f32(top)) && (y < U32.to_f32((top + h : U32))) : F32)
       Bool.pick(U32,inside,id,hit(rest,x,y))
 
 def link_at(+l: Layout, x: F32, +y: F32, scroll: U32) -> U32:
@@ -103,7 +103,7 @@ def reveal(xs: List<&2,Box>, +id: U32, +pos: F32, +h: U32) -> F32:
   match xs:
     case Nil{}:
       pos
-    case Box{k,t,+y,w} <> rest:
-      low = F32.max(0.0,(U32.to_f32((y + line_height() + 8 : U32)) - U32.to_f32(h) : F32))
-      high = U32.to_f32((y - 8 : U32))
+    case Box{k,t,+y,w,x,height} <> rest:
+      low = F32.max(0.0,(U32.to_f32((y + height + 8 : U32)) - U32.to_f32(h) : F32))
+      high = U32.to_f32((U32.max(y,8) - 8 : U32))
       reveal(rest,id,Bool.pick(F32,U32.is_eq(k,id),F32.clamp(pos,low,high),pos),h)

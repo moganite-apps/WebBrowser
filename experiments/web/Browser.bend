@@ -3,6 +3,7 @@ import Base
 import bend-kit-url@0.4.1.0/url.bend as U
 import ./Address.bend as A
 import ./Content.bend as B
+import ./WebLayout.bend as W
 import ./Field.bend as E
 import ../navigation/Pages.bend as D
 import ../navigation/History.bend as H
@@ -14,10 +15,10 @@ type Config is Data:
   Config{program: String, fonts: F.Fonts, width: U32, height: U32, scale: U32}
 
 type Saved is Data:
-  Saved{url: String, items: List<&2,D.Item>}
+  Saved{url: String, items: B.Document}
 
 type Page is Data:
-  Page{model: C.Model, items: List<&2,D.Item>, layout: L.Layout, recent: List<&2,Saved>}
+  Page{model: C.Model, items: W.Paper, layout: L.Layout, recent: List<&2,Saved>}
 
 type Mode is Data:
   Reading{}
@@ -27,16 +28,19 @@ type Mode is Data:
 type State is Data:
   State{page: Page, mode: Mode, command: Bool}
 
-def page(+m: C.Model, +items: List<&2,D.Item>, recent: List<&2,Saved>, cfg: Config) -> Page:
-  Config{path,fonts,w,h,u} = cfg
-  +layout = L.build(items,fonts,w)
-  Page{C.clamp(m,layout,h),items,layout,recent}
+def prepared(m: C.Model, items: B.Document, recent: List<&2,Saved>, h: U32, pair: L.Layout & W.Canvas) -> Page:
+  (+layout,canvas) = pair
+  Page{C.clamp(m,layout,h),W.Paper{items,canvas},layout,recent}
+
+def page(+m: C.Model, +items: B.Document, recent: List<&2,Saved>, cfg: Config) -> Page:
+  Config{path,fonts,w,+h,u} = cfg
+  prepared(m,items,recent,h,W.build(items,fonts,w,h))
 
 def initial(cfg: Config) -> State:
-  State{page(C.init(H.start()),B.home(),[],cfg),Editing{E.select(""),""},False{}}
+  State{page(C.init(H.start()),B.Reader{B.home()},[],cfg),Editing{E.select(""),""},False{}}
 
 def resized(s: State, cfg: Config) -> State:
-  State{Page{m,items,l,recent},mode,cmd} = s
+  State{Page{m,W.Paper{items,canvas},l,recent},mode,cmd} = s
   State{page(m,items,recent,cfg),mode,cmd}
 
 def history(p: Page) -> H.History:
@@ -66,12 +70,12 @@ def shown(p: Page, mode: Mode) -> String:
     case Reading{}:
       current(p)
 
-def find(xs: List<&2,Saved>, +url: String) -> Maybe<&2,List<&2,D.Item>>:
+def find(xs: List<&2,Saved>, +url: String) -> Maybe<&2,B.Document>:
   match xs:
     case Nil{}:
       None{}
     case Saved{key,items} <> tail:
-      Bool.pick(Maybe<&2,List<&2,D.Item>>,String.eq(key,url),Some{items},find(tail,url))
+      Bool.pick(Maybe<&2,B.Document>,String.eq(key,url),Some{items},find(tail,url))
 
 def forget(xs: List<&2,Saved>, +url: String) -> List<&2,Saved>:
   match xs:
@@ -96,7 +100,7 @@ def path(cfg: Config) -> String:
   Config{program,fs,w,h,u} = cfg
   program
 
-def visit(p: Page, +next: H.History, +url: String, cached: Maybe<&2,List<&2,D.Item>>,
+def visit(p: Page, +next: H.History, +url: String, cached: Maybe<&2,B.Document>,
   cfg: Config, cmd: Bool) -> IO(State):
   match cached:
     case Some{items}:
@@ -113,7 +117,7 @@ def go(target: D.Route, p: Page, next: H.History, +cfg: Config, cmd: Bool) -> IO
       visit(Page{m,i,l,cache},next,url,find(cache,url),cfg,cmd)
     case _:
       Page{m,i,l,cache} = p
-      IO.pure(State,State{page(C.init(next),B.home(),cache,cfg),Reading{},cmd})
+      IO.pure(State,State{page(C.init(next),B.Reader{B.home()},cache,cfg),Reading{},cmd})
 
 def changed(same: Bool, p: Page, m: C.Model, cfg: Config, cmd: Bool) -> IO(State):
   match same:

@@ -1,10 +1,18 @@
 import Base
+import ./Style.bend as S
 import ./Address.bend as A
 import ../navigation/Pages.bend as D
 import ../reader/Article.bend as B
 
+type Block is Data:
+  Block{style: S.Style, item: D.Item}
+
+type Document is Data:
+  Reader{items: List<&2,D.Item>}
+  Styled{body: S.Style, blocks: List<&2,Block>}
+
 type Reply is Data:
-  Loaded{url: String, items: List<&2,D.Item>}
+  Loaded{url: String, items: Document}
   Problem{reason: String}
 
 def text(role: B.Role, s: String) -> D.Item:
@@ -42,16 +50,50 @@ def item(fields: List<&2,String>) -> Maybe<&2,D.Item>:
 def rows(lines: List<&2,String>, next: Maybe<&2,D.Item>, url: String, out: List<&2,D.Item>) -> Reply:
   match lines next:
     case Nil{} Some{x}:
-      Loaded{url,List.reverse(&2,D.Item,x <> out)}
+      Loaded{url,Reader{List.reverse(&2,D.Item,x <> out)}}
     case s <> rest Some{x}:
       rows(rest,item(String.split(s,'\t')),url,x <> out)
     case _ _:
       Problem{"Não foi possível ler a página."}
 
+def combine(style: Maybe<&2,S.Style>, entry: Maybe<&2,D.Item>) -> Maybe<&2,Block>:
+  match style entry:
+    case Some{s} Some{x}: Some{Block{s,x}}
+    case _ _: None{}
+
+def unpack(same: Bool, css: String, previous: S.Style) -> Maybe<&2,S.Style>:
+  match same:
+    case True{}: Some{previous}
+    case False{}: S.read(css)
+
+def block(fields: List<&2,String>, old: String, previous: S.Style) -> String & Maybe<&2,Block>:
+  match fields:
+    case +css <> rest:
+      (css,combine(unpack(String.eq(css,old),css,previous),item(rest)))
+    case _: ("",None{})
+
+def styled(lines: List<&2,String>, next: String & Maybe<&2,Block>, url: String, body: S.Style, out: List<&2,Block>) -> Reply:
+  match lines next:
+    case Nil{} Tuple{key,Some{x}}: Loaded{url,Styled{body,List.reverse(&2,Block,x <> out)}}
+    case s <> rest Tuple{key,Some{Block{+style,entry}}}:
+      styled(rest,block(String.split(s,'\t'),key,style),url,body,Block{style,entry} <> out)
+    case _ _: Problem{"Estilo de página inválido."}
+
+def sheet(s: Maybe<&2,S.Style>, lines: List<&2,String>, url: String) -> Reply:
+  match s lines:
+    case Some{+body} x <> rest:
+      styled(rest,block(String.split(x,'\t'),S.show(body),body),url,body,[])
+    case _ _: Problem{"Estilo de página incompleto."}
+
+def document(fields: List<&2,String>, lines: List<&2,String>, url: String) -> Reply:
+  match fields:
+    case "CSS" <> css <> Nil{}: sheet(S.read(css),lines,url)
+    case xs: rows(lines,item(xs),url,[])
+
 def first(header: List<&2,String>, lines: List<&2,String>) -> Reply:
   match header lines:
     case "OK" <> +url <> Nil{} s <> rest:
-      Bool.pick(Reply,safe(url),rows(rest,item(String.split(s,'\t')),url,[]),Problem{"Endereço inválido."})
+      Bool.pick(Reply,safe(url),document(String.split(s,'\t'),rest,url),Problem{"Endereço inválido."})
     case reason <> Nil{} Nil{}:
       Problem{String.take(reason,160n)}
     case _ _:

@@ -46,7 +46,7 @@ def first(xs: List<&2,L.Box>) -> U32:
   match xs:
     case Nil{}:
       0
-    case L.Box{1,to,y,w} <> tail:
+    case L.Box{1,to,y,w,x,height} <> tail:
       y
     case other <> rest:
       first(rest)

@@ -1,6 +1,7 @@
 # Keep the native controls separate from document layout. Only visible glyph
 # runs from the same page at the same width and scale may be reused.
 import Base
+import ./WebPaint.bend as WebPaint
 import ./Browser.bend as B
 import ./Field.bend as E
 import ../navigation/Toolbar.bend as T
@@ -110,9 +111,9 @@ def visible(xs: List<&2,L.Box>, +lo: U32, +hi: U32) -> List<&2,L.Box>:
   match xs:
     case Nil{}:
       []
-    case L.Box{i,t,+y,w} <> tail:
+    case L.Box{i,t,+y,w,offset,+height} <> tail:
       +rest = visible(tail,lo,hi)
-      Bool.pick(List<&2,L.Box>,((y < hi) && (y + 35 > lo) : U32),L.Box{i,t,y,w} <> rest,rest)
+      Bool.pick(List<&2,L.Box>,((y < hi) && (y + height > lo) : U32),L.Box{i,t,y,w,offset,height} <> rest,rest)
 
 def note(+s: String, fs: F.Fonts, +w: U32, +u: F32, +bg: D.Prims) -> D.Prims:
   F.Fonts{Font.Face{a,b,gs},f} = fs
@@ -133,9 +134,7 @@ def document(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, 
   +limit = (top + vh + 1 : U32)
   +runs = R.prepare(lines,top,limit,u,old)
   +scale = U32.to_f32(u)
-  bg = P.background(w,h,scale,top,vh,len)
-  under = P.decorate(visible(links,top,limit),m,U32.to_f32(x),top,scale,bg)
-  body = P.ink(runs,x,top,u,w,h,under)
+  body = WebPaint.content(i,runs,m,top,limit,u,w,h,x,len,visible(links,top,limit))
   content = note(message(mode),fs,w,scale,body)
   ps = bar(m,mode,value,fs,w,scale,content)
   img = P.raster(after && U32.is_eq(u,2),R.depth(w,h),ps,w,h)

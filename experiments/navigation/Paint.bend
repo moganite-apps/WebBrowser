@@ -48,7 +48,7 @@ def decorate(xs: List<&2,L.Box>, +m: C.Model, +x: F32, +top: U32, +u: F32, tail:
   match xs:
     case Nil{}:
       tail
-    case L.Box{id,target,y,w} <> rest:
+    case L.Box{id,target,y,w,offset,height} <> rest:
       dy = (U32.to_f32((y + L.bar() : U32)) - U32.to_f32(top) : F32)
       underline(mark(id,m),x,dy,w,u,decorate(rest,m,x,top,u,tail))
 

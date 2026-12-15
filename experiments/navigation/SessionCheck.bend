@@ -31,7 +31,7 @@ def boxes(xs: List<&2,L.Box>, +l: L.Layout, +x: F32) -> Bool:
   match xs:
     case Nil{}:
       True{}
-    case L.Box{+id,to,+y,w} <> rest:
+    case L.Box{+id,to,+y,w,offset,height} <> rest:
       +top = U32.to_f32((y + L.bar() : U32))
       U32.is_eq(L.link_at(l,x,top,0),id) && U32.is_zero(L.link_at(l,(x - 0.5 : F32),top,0))
         && U32.is_zero(L.link_at(l,(x + w + 0.1 : F32),top,0))

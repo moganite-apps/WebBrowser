@@ -6,6 +6,7 @@ import bend-kit-http@0.45.1.6/pure.bend as P
 import bend-kit-url@0.4.1.0/url.bend as U
 import ./Address.bend as A
 import ./Html.bend as H
+import ./StyledHtml.bend as Styled
 
 type Step is Data:
   Next{dest: U.Abs}
@@ -43,11 +44,11 @@ def document(+url: U.Abs, res: P.Res, mime: String, large: Bool) -> Step:
     case "text/plain" False{}:
       content(url,"P\t" ++ H.clean(String.take(P.text(res),12000n)))
     case "text/html" False{}:
-      content(url,H.read(url,P.text(res)))
+      content(url,Styled.read(url,P.text(res)))
     case "application/xhtml+xml" False{}:
-      content(url,H.read(url,P.text(res)))
+      content(url,Styled.read(url,P.text(res)))
     case "" False{}:
-      content(url,H.read(url,P.text(res)))
+      content(url,Styled.read(url,P.text(res)))
     case _ _:
       Stop{"Este formato ainda não é suportado."}
 
@@ -84,7 +85,7 @@ def follow(left: Nat, step: Step) -> IO(Unit):
     case 0n _:
       IO.print("Muitos redirecionamentos.")
     case 1n+n Next{+url}:
-      headers = P.set(P.set(P.empty(),"accept","text/html, application/xhtml+xml, text/plain"),"user-agent","Caderno/0.1")
+      headers = P.set(P.set(P.empty(),"accept","text/html, application/xhtml+xml, text/plain"),"user-agent","WebBrowser/0.2")
       do IO<Unit>:
         r : Result<&1,&1,P.Err,P.Res> <- Http.fetch.how("GET",A.show(url),headers,P.from_string(""),6500,P.ModeManual{})
         follow(n,result(url,r))
