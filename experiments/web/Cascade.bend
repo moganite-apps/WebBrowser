@@ -18,6 +18,8 @@ def scan(s: String, comment: Bool, +level: U32, rev: String) -> String:
     case SCon{'/',SCon{'*',t}} False{}: scan(t,True{},level,rev)
     case SCon{'*',SCon{'/',t}} True{}: scan(t,False{},level,rev)
     case SCon{c,t} True{}: scan(t,True{},level,rev)
+    case SCon{';',t} False{}:
+      scan(t,False{},level,SCon{Bool.pick(Char,U32.is_zero(level),'}',';'),rev})
     case SCon{'{',t} False{}:
       scan(t,False{},(level + 1 : U32),SCon{'{',rev})
     case SCon{'}',t} False{}:
@@ -51,13 +53,14 @@ def parts(xs: List<&2,String>, acc: List<&2,Part>) -> List<&2,Part>:
     case token <> tail: parts(tail,part(token) <> acc)
 
 def group(xs: List<&2,String>, +props: List<&2,D.Prop>, +acc: List<&2,Rule>) -> List<&2,Rule>:
-  match xs:
-    case Nil{}: acc
-    case +selector <> tail:
+  match xs props:
+    case _ Nil{}: acc
+    case Nil{} _: acc
+    case +selector <> tail +ps:
       +path = parts(D.words(String.take(selector,128n)),[])
       valid = Nat.is_le(String.length(selector),128n) && Nat.is_le(List.length(&2,Part,path),4n)
         && Bool.not(String.contains(selector,"@") || String.contains(selector,":") || String.contains(selector,"[") || String.contains(selector,">"))
-      group(tail,props,Bool.pick(List<&2,Rule>,valid,Rule{path,score(path,0),props} <> acc,acc))
+      group(tail,ps,Bool.pick(List<&2,Rule>,valid,Rule{path,score(path,0),ps} <> acc,acc))
 
 def block(xs: List<&2,String>, acc: List<&2,Rule>) -> List<&2,Rule>:
   match xs:
@@ -75,10 +78,13 @@ def higher(a: Rule, b: Rule) -> Bool:
   Rule{q,y,e} = b
   (x >= y : U32)
 
-def parse(s: String) -> List<&2,Rule>:
+def unsorted(s: String) -> List<&2,Rule>:
   +text = scan(String.take(s,32768n),False{},0,"")
   blocks = List.take(&2,String,String.split(text,'}'),128n)
-  List.sort(~Rule,~higher,List.take(&2,Rule,rules(blocks,[]),192n))
+  List.take(&2,Rule,rules(blocks,[]),192n)
+
+def parse(s: String) -> List<&2,Rule>:
+  List.sort(~Rule,~higher,unsorted(s))
 
 def fits(p: Part, n: Node) -> Bool:
   Part{+t,+i,+c} = p

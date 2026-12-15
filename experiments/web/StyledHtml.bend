@@ -1,7 +1,6 @@
-# Collect <style> sheets once, then compute styles while the DOM still
-# retains selectors and ancestry. Reader protocol fields are numeric or
-# sanitized by Html. No stylesheet fetches, script execution or local files.
+# Compute the cascade while the DOM still has selectors and ancestry.
 import Base
+import ./Sheets.bend as X
 import ./Address.bend as A
 import ./Html.bend as H
 import ./Cascade.bend as C
@@ -10,33 +9,6 @@ import ./Style.bend as S
 import element-html@0.1.0.2/parse.bend as Parse
 import element-html@0.1.0.2/dom.bend as Dom
 import bend-kit-url@0.4.1.0/url.bend as U
-
-type Sources is Data:
-  Sources{inline: Bool, sheets: List<&2,String>}
-
-def enabled(+attrs: List<&2,Dom.Attr>) -> Bool:
-  +mime = String.to_lower(String.trim(H.attr(attrs,"type")))
-  +media = String.to_lower(String.trim(H.attr(attrs,"media")))
-  (String.is_empty(mime) || String.eq(mime,"text/css"))
-    && (String.is_empty(media) || String.eq(media,"screen") || String.eq(media,"all"))
-
-def text(xs: List<&2,Dom.Node>) -> String:
-  match xs:
-    case Dom.TextNode{s,id} <> tail: s ++ text(tail)
-    case _: ""
-
-def collect(fuel: Nat, xs: List<&2,Dom.Node>, +inline: Bool, +acc: List<&2,String>) -> Sources:
-  match fuel xs:
-    case 1n+n Dom.Element{"style",attrs,children} <> rest:
-      collect(n,rest,inline,Bool.pick(List<&2,String>,enabled(attrs),text(children) <> acc,acc))
-    case 1n+n Dom.Element{"template",a,c} <> rest:
-      collect(n,rest,inline,acc)
-    case 1n+n Dom.Element{tag,a,c} <> rest:
-      more = inline || Bool.not(String.is_empty(H.attr(a,"style")))
-      collect(n,List.append(&2,Dom.Node,c,rest),more,acc)
-    case 1n+n node <> rest:
-      collect(n,rest,inline,acc)
-    case _ _: Sources{inline,List.reverse(&2,String,acc)}
 
 type Context is Data:
   Context{style: S.Style, path: List<&2,C.Node>, prefix: String}
@@ -118,14 +90,30 @@ def styled(+doc: Dom.Node, base: U.Abs, +rules: List<&2,C.Rule>) -> String:
   hidden = S.hidden(look(html)) || S.hidden(look(body)) || String.is_empty(out)
   Bool.pick(String,hidden,"","CSS\t" ++ S.show(look(body)) ++ "\n" ++ out)
 
-def render(src: Sources, doc: Dom.Node, base: U.Abs) -> String:
-  match src:
-    case Sources{False{},Nil{}}:
+type Page is Data:
+  Page{doc: Dom.Node, base: U.Abs, plan: X.Plan}
+
+def parse(+url: U.Abs, raw: String) -> Page:
+  +doc = Parse.parse(raw)
+  +base = H.base_url(Dom.children_of(Parse.head(doc)),url)
+  Page{doc,base,X.plan(doc,url,base)}
+
+def requests(p: Page) -> List<&2,String>:
+  Page{doc,base,X.Plan{i,xs,jobs}} = p
+  jobs
+
+def render_rules(doc: Dom.Node, base: U.Abs, rules: List<&2,C.Rule>) -> String:
+  match rules:
+    case Nil{}:
       H.walk(65536n,Dom.children_of(Parse.body(doc)),base,H.Rows{"P",[],[],0},False{})
-    case Sources{i,sheets}:
-      styled(doc,base,C.parse(String.join(sheets,"\n")))
+    case r <> rs: styled(doc,base,r <> rs)
+
+def render(p: Page, sheets: List<&2,X.Sheet>) -> String:
+  match p:
+    case Page{doc,base,X.Plan{False{},xs,jobs}}:
+      render_rules(doc,base,X.merge(xs,sheets,[],32768n))
+    case Page{doc,base,X.Plan{True{},xs,jobs}}:
+      styled(doc,base,X.merge(xs,sheets,[],32768n))
 
 def read(url: U.Abs, raw: String) -> String:
-  +doc = Parse.parse(raw)
-  base = H.base_url(Dom.children_of(Parse.head(doc)),url)
-  render(collect(65536n,[doc],False{},[]),doc,base)
+  render(parse(url,raw),[])
