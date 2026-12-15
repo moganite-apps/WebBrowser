@@ -1,8 +1,8 @@
 # Working on Bend Browser
 
-Read [the vision](vision.txt), especially §§2, 13 and 15. Start with the smallest reproducible experiment that answers the current question.
+Start with [the vision](vision.txt) §§2, 13 and 15 and the [Bend project references](README.md).
 
-- Write the whole browser in Bend, including the engine, native UI, tools and tests. Use `bend guide` and check the actual compiler revision. Justify external dependencies.
-- If Bend lacks a capability, reduce it to a test against upstream. Check `../bend/AGENTS.md` and `WONTFIX.txt`. Implement the general fix on a separate branch and open a PR against [bendlang/bend](https://github.com/bendlang/bend). Record the PR, tested revision and result here. Retest on upstream after merge. Avoid browser-only flags and foreign-language workarounds.
-- Use UniiBot’s native window as the UI reference. Keep website rendering independent of the browser theme.
-- Verify each meaningful change and commit it as a small local checkpoint. Use the configured Git author alone. Never add co-author or AI attribution trailers. Keep the history intact when connecting a remote.
+- Write the entire browser in Bend, including the engine, native UI, tools and tests. Use `bend guide`. Justify external dependencies.
+- Reproduce missing capabilities on upstream Bend. Read `../bend/AGENTS.md` and `../bend/WONTFIX.txt`. Submit a general fix with a regression test in a separate PR to [bendlang/bend](https://github.com/bendlang/bend). Record the PR and tested revision here, then retest after merge. Avoid browser-specific flags and foreign-language workarounds.
+- Follow [UniiBot’s native UI](DESIGN.md) for browser controls. Keep page styling independent.
+- Verify and commit each meaningful checkpoint locally. Use the configured author alone, without co-author or AI attribution trailers. Preserve the history when adding a remote.
