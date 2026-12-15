@@ -16,7 +16,8 @@ def load(+dir: String) -> IO(Book):
   +local = String.is_empty(dir)
   do IO<Book>:
     bs : List<&2, A.Block> <- A.read(Bool.pick(String, local, "experiments/reader/article.html", dir ++ "article.html"))
-    fs : L.Fonts <- L.load_fonts(Bool.pick(String, local, "../UniiBots/native/window/fonts/", dir))
+    fs : L.Fonts <- L.available(Bool.pick(String, local, "build/reader/", dir),
+      Bool.pick(String, local, "../UniiBots/native/window/fonts/", dir))
     return Book{bs, fs}
 
 def layout(book: Book, +w: U32, +u: U32) -> P.Sheet:
@@ -100,15 +101,18 @@ def loop(n: Nat, win: Window, +book: Book, +u: U32, prev: P.Frame, h: U32, mode:
         present(size, book, u, prev, h, mode, state, w => out => height => flag => next =>
           loop(rest, w, book, u, out, height, flag, next))
 
-def start(pair: Window & U32, +book: Book, n: Nat) -> IO(Unit):
+def initial(scale: U32) -> I.Input:
+  I.Input{0.0, U32.is_eq(scale, 2), False{}}
+
+def start(pair: Window & U32, +book: Book, n: Nat, titled: Bool) -> IO(Unit):
   (win, +u) = pair
   sheet = layout(book, (800 * u : U32), u)
-  loop(n, win, book, u, P.Frame{sheet, 0, Pix{0}}, 0, False{}, I.Input{0.0, False{}, False{}})
+  loop(n, win, book, u, P.Frame{sheet, 0, Pix{0}}, 0, titled, initial(u))
 
-def run(path: String, native: Bool, n: Nat) -> IO(Unit):
+def run(path: String, +native: Bool, n: Nat) -> IO(Unit):
   do IO<Unit>:
     book : Book <- load(resources(path))
-    window : Window <- IO.try(Window, Window.open(title(False{}), 800, 560))
+    window : Window <- IO.try(Window, Window.open(title(native), 800, 560))
     win : Window <- Window.limits(window, 360, 240, 1440, 960)
     pair : Window & U32 <- Window.scale(win, native)
-    start(pair, book, n)
+    start(pair, book, n, native)

@@ -16,6 +16,8 @@ def controls() -> IO(Unit):
   +down : Event = Key{63233, True{}}
   +wheel : Event = Scroll{1.0, 1.0, 0.0, (0.0 - 3.0 : F32)}
   do IO<Unit>:
+    C.assert(state(D.initial(2), 0, True{}, False{}) && state(D.initial(1), 0, False{}, False{}),
+      "initial cache follows actual display scale")
     C.assert(state(I.apply([wheel, wheel, down, Key{99, True{}}], initial, 2.0, 560.0, 964.0),
       39, True{}, False{}), "fractional trackpad and mode switch")
     C.assert(state(I.apply([Key{63275, True{}}, Key{63276, True{}}, Close{}], initial, 2.0, 560.0, 964.0),

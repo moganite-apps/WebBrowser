@@ -101,7 +101,7 @@ def finish(stream: Stream, +header: List<&2,U32>, id: U32) -> Maybe<&2,F.Face>:
   match stream header:
     case End{Parts{255 <> Nil{},F.QNil{},+gs},hash} 66 <> 66 <> 70 <> 1 <> slot <> +rest:
       expected = (256 + F.Extra.len(F.Extra.all()) : U32)
-      ok = U32.is_eq(id,slot) && U32.is_eq(hash,F.B.at32(rest))
+      ok = Nat.is_eq(List.length(&2,U32,rest),12n) && U32.is_eq(id,slot) && U32.is_eq(hash,F.B.at32(rest))
         && Nat.is_eq(List.length(&2,F.Glyph,gs),U32.to_nat(expected))
       Bool.pick(Maybe<&2,F.Face>,ok,Some{F.Face{float(F.B.at32(F.B.drop(rest,4))),
         float(F.B.at32(F.B.drop(rest,8))),gs}},None{})
@@ -137,7 +137,20 @@ def fallback(got: Maybe<&2, F.Face>, path: String) -> IO(F.Face):
     case None{}:
       F.Face.load(path)
 
-def load(+prefix: String, id: U32) -> IO(F.Face):
+def load(packed: String, source: String, id: U32) -> IO(F.Face):
   do IO<F.Face>:
-    packed : Maybe<&2, F.Face> <- read(prefix ++ ".bbf", id)
-    fallback(packed, prefix ++ ".ttf")
+    got : Maybe<&2, F.Face> <- read(packed, id)
+    fallback(got, source)
+
+# A measurement labelled "ready" must use the prepared resources.
+def required(got: Maybe<&2, F.Face>) -> IO(F.Face):
+  match got:
+    case Some{face}:
+      IO.pure(F.Face, face)
+    case None{}:
+      IO.die(F.Face, 1, "Run Prepare before measuring prepared fonts")
+
+def require(path: String, id: U32) -> IO(F.Face):
+  do IO<F.Face>:
+    got : Maybe<&2, F.Face> <- read(path, id)
+    required(got)

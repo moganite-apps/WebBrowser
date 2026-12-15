@@ -19,8 +19,14 @@ def fonts() -> IO(Fonts):
 
 def prepared(+dir: String) -> IO(Fonts):
   do IO<Fonts>:
-    normal : F.Face <- K.load(dir ++ "Inter-Regular",0)
-    bold : F.Face <- K.load(dir ++ "Inter-SemiBold",1)
+    normal : F.Face <- K.require(dir ++ "Inter-Regular.bbf", 0)
+    bold : F.Face <- K.require(dir ++ "Inter-SemiBold.bbf", 1)
+    return Fonts{normal, bold}
+
+def available(+packs: String, +sources: String) -> IO(Fonts):
+  do IO<Fonts>:
+    normal : F.Face <- K.load(packs ++ "Inter-Regular.bbf", sources ++ "Inter-Regular.ttf", 0)
+    bold : F.Face <- K.load(packs ++ "Inter-SemiBold.bbf", sources ++ "Inter-SemiBold.ttf", 1)
     return Fonts{normal, bold}
 
 # Independent font files. Join before measuring or drawing any text.
