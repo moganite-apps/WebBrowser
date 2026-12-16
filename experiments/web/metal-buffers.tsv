@@ -1,0 +1,28 @@
+series	run	case	frame_1based	needed_KiB	previous_capacity_KiB	new_mapping_KiB
+start	1	repeat	1	409280	0	409280
+start	1	repeat	2	409280	409280	-
+start	2	field	1	408928	0	408928
+start	2	field	2	409056	408928	817856
+start	3	discard	1	409408	0	409408
+start	3	discard	2	409888	409408	818816
+start	4	one	1	409408	0	409408
+start	4	one	2	409408	409408	-
+start	4	one	3	409536	409408	818816
+start	5	field	1	409184	0	409184
+start	5	field	2	409280	409184	818368
+start	6	gap	1	409440	0	409440
+start	6	gap	2	409536	409440	818880
+start	7	full	1	409504	0	409504
+start	7	full	2	410976	409504	819008
+start	8	smoke	1	409408	0	409408
+start	8	smoke	2	409408	409408	-
+start	8	smoke	3	409408	409408	-
+start	8	smoke	4	409408	409408	-
+start	9	field	1	409376	0	409376
+start	9	field	2	409632	409376	818752
+start	10	field	1	409472	0	409472
+start	10	field	2	409504	409472	818944
+edit	1	parallel now	1	409360	0	409360
+edit	1	parallel now	2	409392	409360	818720
+edit	2	field now	1	409104	0	409104
+edit	2	field now	2	409104	409104	-

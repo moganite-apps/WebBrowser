@@ -15,7 +15,7 @@ def edit(s: B.State, text: String, error: String) -> B.State:
 
 def compare(+a: B.State, +b: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32) -> IO(Unit):
   +old = Test.pixels(V.draw(a,fs,u,w,h,False{},[]))
-  +got = Test.pixels(V.field(old,b,fs,u,w,h,[]))
+  +got = Test.pixels(V.edit(a,old,b,fs,u,w,h,[]))
   +ref = Test.pixels(V.draw(b,fs,u,w,h,True{},[]))
   do IO<Unit>:
     Q.assert(V.same_body(a,b) && Bool.not(V.same(a,b)),"expected an address-only change")
@@ -48,16 +48,40 @@ def photos(+cfg: B.Config, +fs: F.Fonts, +u: U32, +w: U32, +h: U32) -> IO(Unit):
     compare(sel,E.type_text("b",sel),fs,u,w,h)
     compare(sel,E.type_text("áéíç",sel),fs,u,w,h)
 
+# Feed the returned tree into the next edit. A stale edge can survive
+# several updates even when isolated edits from a fresh frame look right.
+def typing(text: String, +s: B.State, frame: V.Frame, +fs: F.Fonts, +u: U32, +w: U32, +h: U32) -> IO(Unit):
+  match text frame:
+    case SNil{} _: IO.pure(Unit,Unit{})
+    case SCon{ch,tail} V.Frame{old,runs}:
+      +next = E.type_text(SCon{ch,""},s)
+      +got = V.edit(s,old,next,fs,u,w,h,runs)
+      ref = Test.pixels(V.draw(next,fs,u,w,h,True{},[]))
+      do IO<Unit>:
+        Q.assert(U32.is_zero(Q.diff(6n+R.depth(w,h),ref,Test.pixels(got),0,0,w,h)),"stale pixels while typing")
+        typing(tail,next,got,fs,u,w,h)
+
 def home(+cfg: B.Config, +fs: F.Fonts, +u: U32, +w: U32, +h: U32) -> IO(Unit):
   +s = B.initial(cfg)
   +error = edit(s,"invalid","Invalid address")
   do IO<Unit>:
     Q.assert(Bool.not(V.same_body(error,E.type_text("a",error))),"stale error banner")
+    typing("https://www.exemplo.com/página?q=ação&item=Wi_17",s,V.draw(s,fs,u,w,h,False{},[]),fs,u,w,h)
     +a : B.State <- IO.pure(B.State,E.type_text("a",s))
     compare(s,a,fs,u,w,h)
     compare(a,s,fs,u,w,h)
     +paste : B.State <- IO.pure(B.State,E.type_text(long(17n),s))
     compare(a,paste,fs,u,w,h)
+    +sized : B.State <- IO.pure(B.State,E.type_text("https://exemplo.com/página?q=áéíóú",s))
+    compare(sized,a,fs,u,w,h)
+    compare(sized,s,fs,u,w,h)
+    compare(a,sized,fs,u,w,h)
+    compare(paste,a,fs,u,w,h)
+    compare(paste,s,fs,u,w,h)
+    compare(E.type_text("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",s),a,fs,u,w,h)
+    compare(sized,E.type_text("w",sized),fs,u,w,h)
+    compare(E.type_text("w",sized),sized,fs,u,w,h)
+    compare(E.type_text("https://exemplo.com/página?q=abc",s),sized,fs,u,w,h)
     left : B.State <- E.event(Key{63234,True{}},paste,cfg)
     compare(paste,left,fs,u,w,h)
 
@@ -76,4 +100,4 @@ def main() -> IO(Unit):
     run(fs,2,800,560)
     run(fs,1,381,297)
     run(fs,2,381,297)
-    IO.print("PASS scrolling and edits at 1x and 2x, narrow windows, selection, long paste, caret and invalidation")
+    IO.print("PASS scrolling and edits at 1x and 2x, narrow windows, continuous typing, selection, long paste, caret and invalidation")

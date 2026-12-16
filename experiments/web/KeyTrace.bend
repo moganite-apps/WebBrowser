@@ -63,17 +63,19 @@ def idle(n: Nat, win: Window, frame: V.Frame, k: Window -> V.Frame -> IO(Unit)) 
           received(pair,b => back =>
             idle(m,b,V.Frame{back,runs},k)))
 
-# Only the field variant enables the new branch. Keep the same frame
-# ownership and run cache as the app. Controls never ship in the app.
+# Keep the same frame ownership and run cache as the app. The parallel
+# control calls the previous full-width field renderer directly.
 def refresh(field: Bool, +old: B.State, +s: B.State, fs: F.Fonts, frame: V.Frame) -> IO(V.Frame):
   V.Frame{img,runs} = frame
   +idle = V.same(old,s)
   keep = Bool.pick(List<&2,R.Run>,V.reuse(old,s),runs,[])
   return_field = field && Bool.not(idle) && V.same_body(old,s)
-  App.update(idle,return_field,V.same_bar(old,s),img,keep,s,fs,2,1600,1120,True{})
+  App.update(old,idle,return_field,V.same_bar(old,s),img,keep,s,fs,2,1600,1120,True{})
 
 def draw(mode: String, old: B.State, s: B.State, fs: F.Fonts, prev: V.Frame) -> IO(V.Frame):
   match mode prev:
+    case "parallel" V.Frame{img,runs}:
+      IO.pure(V.Frame,V.field(img,s,fs,2,1600,1120,runs))
     case "repeat" frame: IO.pure(V.Frame,frame)
     # Render the field but return the same pixels as the repeat control.
     case "discard" +frame:
@@ -142,13 +144,18 @@ def scroll(n: Nat, +field: Bool, win: Window, prev: V.Frame, +s: B.State, +cfg: 
 def finish(kind: String, mode: String, win: Window, frame: V.Frame, state: B.State,
   +cfg: B.Config, +fs: F.Fonts, last: Nat) -> IO(Unit):
   match kind:
+    case "long": more(36n,win,frame,state,cfg,fs,mode,last)
     case "warm": more(12n,win,frame,state,cfg,fs,mode,last)
     case "scroll":
-      +first = I.open(I.sample(),cfg)
       do IO<Unit>:
+        start : Nat <- IO.now()
+        +first : B.State <- IO.pure(B.State,I.open(I.sample(),cfg))
         +loaded : B.State <- Trace.fixture(I.slots(first),False{},first)
-        Trace.submit(V.draw(loaded,fs,2,1600,1120,True{},[]),win,w => prev =>
-          scroll(120n,String.eq(mode,"field"),w,prev,loaded,cfg,fs,(0.0 - 14.0 : F32)))
+        ready : Nat <- IO.now()
+        page : V.Frame <- IO.pure(V.Frame,V.draw(loaded,fs,2,1600,1120,True{},[]))
+        submit(win,page,start,ready,w => prev => end => shown => do IO<Unit>:
+          IO.print("page " ++ row(shown))
+          scroll(120n,True{},w,prev,loaded,cfg,fs,(0.0 - 14.0 : F32)))
     case _: Window.close(win)
 
 def first(win: Window, +cfg: B.Config, +fs: F.Fonts, +mode: String, +kind: String, start: Nat) -> IO(Unit):
@@ -166,10 +173,10 @@ def run(args: List<String>) -> IO(Unit):
   match args:
     case _ <> +mode <> +kind <> Nil{}:
       do IO<Unit>:
-        Q.assert(String.eq(mode,"full") || String.eq(mode,"field")
+        Q.assert(String.eq(mode,"parallel") || String.eq(mode,"full") || String.eq(mode,"field")
           || ((String.eq(mode,"repeat") || String.eq(mode,"hold") || String.eq(mode,"discard")) && String.eq(kind,"now")),"unknown renderer")
         Q.assert(String.eq(kind,"now") || String.eq(kind,"one") || String.eq(kind,"gap") || String.eq(kind,"warm")
-          || String.eq(kind,"scroll"),"unknown timing")
+          || String.eq(kind,"scroll") || String.eq(kind,"long"),"unknown timing")
         start : Nat <- IO.now()
         +fs : F.Fonts <- F.prepared("build/reader/")
         win : Window <- IO.try(Window,Window.open("Navegador",800,560))

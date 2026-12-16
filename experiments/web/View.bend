@@ -112,7 +112,22 @@ def field_text(m: B.Mode, value: String, left: String) -> String:
     case _:
       value
 
-def address(+mode: B.Mode, +value: String, +fs: F.Fonts, +width: U32, +u: F32, tail: D.Prims) -> D.Prims:
+# Match Text.run's pen advances exactly, including fractional origins.
+# Skip only glyphs ending well before the first tile we will repaint.
+def ink(label: String, +gs: List<&2,Font.Glyph>, +u: F32, +x: F32, w: F32, alpha: F32,
+  icon: D.Prims, +edge: F32, skip: Bool) -> D.Prims:
+  match label skip:
+    case SCon{c,tail} True{}:
+      +next = Text.Text.width(SCon{c,""},gs,(14.0 * u : F32),x)
+      ink(tail,gs,u,next,w,alpha,icon,edge,(next < edge : F32))
+    case text _:
+      Text.Text.run(text,gs,(14.0 * u : F32),x,(31.0 * u : F32),0.08,0.13,0.15,
+        alpha,(w - 22.0 * u : F32),(9.0 * u : F32),icon)
+
+def placeholder() -> String:
+  "Digite um endereço"
+
+def address(+mode: B.Mode, +value: String, +fs: F.Fonts, +width: U32, +u: F32, tail: D.Prims, +edge: F32) -> D.Prims:
   F.Fonts{Font.Face{asc,desc,+gs},bold} = fs
   +w = U32.to_f32(width)
   +room = (w / u - 192.0 : F32)
@@ -120,7 +135,7 @@ def address(+mode: B.Mode, +value: String, +fs: F.Fonts, +width: U32, +u: F32, t
   +sel = selected(mode)
   +empty = String.is_empty(value)
   +left = before(mode,gs,room)
-  +label = String.take(Bool.pick(String,empty,"Digite um endereço",field_text(mode,value,left)),240n)
+  +label = String.take(Bool.pick(String,empty,placeholder(),field_text(mode,value,left)),240n)
   +size = Text.Text.width(left,gs,14.0,0.0)
   +green : Web.Col = Web.Col{0.0,0.40,0.34,1.0}
   +bg = T.gradient(K.K.bg0(False{}),K.K.bg1(False{}),w,(52.0 * u : F32),tail)
@@ -132,11 +147,11 @@ def address(+mode: B.Mode, +value: String, +fs: F.Fonts, +width: U32, +u: F32, t
   +base = Bool.pick(D.Prims,sel,mark,box)
   cursor = T.box((177.0 + size : F32),16.0,1.5,20.0,0.6,green,u,base)
   icon = T.icon(4,148.0,u,K.K.dim(False{}),Bool.pick(D.Prims,focus && Bool.not(sel),cursor,base))
-  Text.Text.run(label,gs,(14.0 * u : F32),(179.0 * u : F32),(31.0 * u : F32),0.08,0.13,0.15,
-    Bool.pick(F32,empty,0.58,1.0),(w - 22.0 * u : F32),(9.0 * u : F32),icon)
+  +origin = (179.0 * u : F32)
+  ink(label,gs,u,origin,w,Bool.pick(F32,empty,0.58,1.0),icon,edge,(origin < edge : F32))
 
 def bar(+model: C.Model, mode: B.Mode, value: String, fs: F.Fonts, width: U32, +u: F32, tail: D.Prims) -> D.Prims:
-  text = address(mode,value,fs,width,u,tail)
+  text = address(mode,value,fs,width,u,tail,0.0)
   T.button(1,10.0,model,u,T.button(2,50.0,model,u,T.button(3,90.0,model,u,text)))
 
 def visible(xs: List<&2,L.Box>, +lo: U32, +hi: U32) -> List<&2,L.Box>:
@@ -255,8 +270,87 @@ def redraw(keep: Bool, old: Image, +s: B.State, fs: F.Fonts, +u: U32, +w: U32, +
 def field(old: Image, +s: B.State, fs: F.Fonts, +u: U32, +w: U32, h: U32, runs: List<&2,R.Run>) -> Frame:
   B.State{p,mode,c} = s
   +depth = R.depth(w,h)
-  ps = address(mode,Events.value(s),fs,w,U32.to_f32(u),D.PNil{})
+  ps = address(mode,Events.value(s),fs,w,U32.to_f32(u),D.PNil{},0.0)
   +bottom = (44 * u : U32)
   bins = cells(U32.is_eq(u,2),depth,ps,w,bottom)
   img = D.Frame.node(depth,bins,True{},old,0,0,(168 * u : U32),(8 * u : U32),w,bottom,0,0,0,0,0,0,0,0)
   Frame{img,runs}
+
+# Simple edits keep both carets at the end, with the complete text in view.
+# Selection, horizontal scrolling and cursor motion use the entire field.
+def at_end(s: B.State) -> Bool:
+  match s:
+    case B.State{p,B.Editing{E.Edit{a,SNil{},False{}},err},c}: String.is_empty(String.drop(a,240n))
+    case _: False{}
+
+def shared(a: String, b: String, +gs: List<&2,Font.Glyph>, +x: F32, same: Bool) -> F32:
+  match a b same:
+    case SCon{+c,xs} SCon{d,ys} True{}:
+      +eq = Char.is_eq(c,d)
+      next = Text.Text.width(SCon{c,""},gs,14.0,x)
+      shared(xs,ys,gs,Bool.pick(F32,eq,next,x),eq)
+    case _ _ _: x
+
+def extent(+value: String, gs: List<&2,Font.Glyph>) -> F32:
+  Text.Text.width(Bool.pick(String,String.is_empty(value),placeholder(),value),gs,14.0,0.0)
+
+# The band has only a few cells. Visit its tiles in order and filter the
+# commands one cell at a time instead of dispatching parallel bin and tile
+# jobs. Leave untouched subtrees in their original, possibly solid, form.
+def branch(dirty: Bool, old: Image) -> Image:
+  match dirty:
+    case True{}: Blit.quadrants(old)
+    case False{}: old
+
+def field_cell(side: U32, ps: D.Prims, x: U32, y: U32) -> D.Prims:
+  match side:
+    case 64: D.Bin.rect(ps,x,y,64)
+    case _: ps
+
+def hit(x: U32, y: U32, side: U32, +u: U32, left: U32, right: U32) -> Bool:
+  D.Bin.touch(x,y,side,left,(8 * u : U32),right,(44 * u : U32),0,0,0,0,0,0,0,0)
+
+def tiles(n: Nat, dirty: Bool, old: Image, ps: D.Prims, +x: U32, +y: U32, +u: U32, +l: U32, +r: U32) -> Image:
+  match n dirty old:
+    case _ False{} img: img
+    case 0n True{} img: D.Tile.go(ps,x,y,img)
+    case 1n++m True{} Qua{a,b,c,d}:
+      +half = U32.shln(16,m)
+      +xx = (x + half : U32)
+      +yy = (y + half : U32)
+      +cell = field_cell((half * 2 : U32),ps,x,y)
+      +aa = hit(x,y,half,u,l,r)
+      +bb = hit(xx,y,half,u,l,r)
+      +cc = hit(x,yy,half,u,l,r)
+      +dd = hit(xx,yy,half,u,l,r)
+      tl = tiles(m,aa,branch(aa,a),cell,x,y,u,l,r)
+      tr = tiles(m,bb,branch(bb,b),cell,xx,y,u,l,r)
+      bl = tiles(m,cc,branch(cc,c),cell,x,yy,u,l,r)
+      br = tiles(m,dd,branch(dd,d),cell,xx,yy,u,l,r)
+      Qua{tl,tr,bl,br}
+    case _ _ img: img
+
+def patch(small: Bool, old: Image, +s: B.State, fs: F.Fonts, +u: U32, +w: U32, h: U32,
+  runs: List<&2,R.Run>, start: F32, end: F32) -> Frame:
+  match small:
+    case False{}: field(old,s,fs,u,w,h,runs)
+    case True{}:
+      B.State{p,mode,c} = s
+      +scale = U32.to_f32(u)
+      # Leave two em on either side for glyph overhang and caret coverage.
+      +l = F32.to_u32((F32.max(168.0,(179.0 + start - 28.0 : F32)) * scale : F32))
+      r = U32.min(w,F32.to_u32(((179.0 + end + 29.0) * scale : F32)))
+      edge = (U32.to_f32(((l / 16) * 16 : U32)) - 28.0 * scale : F32)
+      ps = address(mode,Events.value(s),fs,w,scale,D.PNil{},edge)
+      Frame{tiles(2n+R.depth(w,h),True{},Blit.quadrants(old),ps,0,0,u,l,r),runs}
+
+def edit(+previous: B.State, old: Image, +s: B.State, +fs: F.Fonts, +u: U32, +w: U32, h: U32,
+  runs: List<&2,R.Run>) -> Frame:
+  F.Fonts{Font.Face{asc,desc,+gs},bold} = fs
+  +a = String.take(Events.value(previous),240n)
+  +b = String.take(Events.value(s),240n)
+  +start = shared(a,b,gs,0.0,True{})
+  +end = F32.max(extent(a,gs),extent(b,gs))
+  fits = (end < U32.to_f32(w) / U32.to_f32(u) - 192.0 : F32)
+  small = at_end(previous) && at_end(s) && fits && (end - start <= 192.0 : F32)
+  patch(small,old,s,fs,u,w,h,runs,start,end)

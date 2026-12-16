@@ -1,5 +1,7 @@
 # The first address edit on macOS
 
+For the current renderer, see [Metal buffer growth and the first keystroke](METAL.md). Start with [windowless replay](METAL.md#windowless-replay) on a desktop in use. The native comparisons below describe the earlier full-width field pass.
+
 The [33 ms sample](FRAMES.md) was the median of eight simulated edits immediately after opening. It was timed from insertion through the return from `Window.frame`, including the event check. It did not measure hardware key latency, time waiting for the app to poll input or physical scanout. There is no deliberate delay before handling a delivered key.
 
 [KeyTrace](KeyTrace.bend) now sends Key down, Text and Key up for “a” through the browser’s [event batch](main.bend). It separates input and validation, drawing, `Window.frame` and checking returned events. The first line is printed only after the edit. `now` and `scroll` both edit immediately. `one` and `warm` pass through one or eight normal idle submissions first. `gap` sleeps for 64 ms without presenting. The recorded gap is outside the edit. Each process opens a fresh 800 × 560 pt window at 2×.

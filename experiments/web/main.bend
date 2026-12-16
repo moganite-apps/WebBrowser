@@ -52,7 +52,7 @@ def batch(xs: List<Event>, pair: Window & B.State, +cfg: B.Config, poll: Bool) -
         next : Window & B.State <- event(E.shortcut(e,s),w,s,e,cfg)
         batch(tail,next,cfg,poll)
 
-def update(idle: Bool, field: Bool, keep: Bool, old: Image, runs: List<&2,R.Run>, s: B.State, fs: F.Fonts, u: U32,
+def update(previous: B.State, idle: Bool, field: Bool, keep: Bool, old: Image, runs: List<&2,R.Run>, s: B.State, fs: F.Fonts, u: U32,
   w: U32, h: U32, after: Bool) -> IO(V.Frame):
   match idle field:
     case True{} _:
@@ -60,7 +60,7 @@ def update(idle: Bool, field: Bool, keep: Bool, old: Image, runs: List<&2,R.Run>
         IO.sleep(16)
         return V.Frame{old,runs}
     case False{} True{}:
-      IO.pure(V.Frame,V.field(old,s,fs,u,w,h,runs))
+      IO.pure(V.Frame,V.edit(previous,old,s,fs,u,w,h,runs))
     case False{} False{}:
       IO.pure(V.Frame,V.redraw(keep,old,s,fs,u,w,h,after,runs))
 
@@ -95,7 +95,7 @@ def next_frame(pair: Window & B.State & Bool, +old: B.State, previous: Image, ru
       field = fits && Bool.not(idle) && V.same_body(old,s)
       keep = Bool.pick(List<&2,R.Run>,fits && V.reuse(old,s),runs,[])
       do IO<Unit>:
-        f : V.Frame <- update(idle,field,fits && V.same_bar(old,s),previous,keep,s,fs,u,w,h,after)
+        f : V.Frame <- update(old,idle,field,fits && V.same_bar(old,s),previous,keep,s,fs,u,w,h,after)
         present(f,win,s,k)
 
 def step(win: Window, +w: U32, +h: U32, +program: String, +fs: F.Fonts, +u: U32, prev_w: U32, +prev_h: U32,
