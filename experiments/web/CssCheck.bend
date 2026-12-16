@@ -28,6 +28,17 @@ def links() -> IO(Unit):
     Q.assert(U32.is_eq(V.length("12pt"),1600) && U32.is_eq(V.length("8.5pt"),1133)
       && U32.is_eq(V.length("8000pt"),V.invalid()),"CSS points")
 
+def colors() -> IO(Unit):
+  do IO<Unit>:
+    Q.assert(U32.is_eq(V.solid("red"),16711680) && U32.is_eq(V.solid("rebeccapurple"),6697881)
+      && U32.is_eq(V.solid("transparent"),V.clear()),"named color")
+    Q.assert(U32.is_eq(V.solid("rgb(1, 2, 3)"),66051) && U32.is_eq(V.solid("#abc"),11189196),"rgb and hex")
+    Q.assert(U32.is_eq(V.solid("rgba(1,2,3,1)"),V.invalid()) && U32.is_eq(V.solid("rgb(1,2,3"),V.invalid())
+      && U32.is_eq(V.solid("rgb(1,256,3)"),V.invalid()) && U32.is_eq(V.solid("redd"),V.invalid()),"invalid color")
+    +props : List<&2,D.Prop> = D.parse("margin-right:2px!important;grid-template-column:bad;background-color:rebeccapurple")
+    Q.assert(U32.is_eq(C.get(props,"margin-right",0),200)
+      && U32.is_eq(C.get(props,"background-color",0),6697881),"longhand after shorthand prefix")
+
 def main() -> IO(Unit):
   +rules = C.parse("/* p{color:yellow} */ body{font-size:20px;text-align:center}"
     ++ "p{color:red} .card{color:green!important} #feature{color:#123!important} p.card{font-size:120%}"
@@ -42,6 +53,7 @@ def main() -> IO(Unit):
   +hidden = S.compute("p",C.collect(rules,[p,C.Node{"aside","",[],False{}},body]),parent)
   do IO<Unit>:
     links()
+    colors()
     Q.assert(check(test) && Bool.not(S.hidden(test)),S.show(test))
     Q.assert(S.hidden(hidden),"descendant selector")
     Q.assert(roundtrip(S.read(S.show(test))),"computed style encoding")

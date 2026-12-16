@@ -203,7 +203,9 @@ def grid(+s: String, i: Bool) -> List<&2,Prop>:
   rep = String.starts_with(s,"repeat(") && String.ends_with(s,")")
   columns(G.parse(rep,s,words(s)),i)
 
-def property(key: String, s: String, i: Bool) -> List<&2,Prop>:
+# Preserve the fallback key separately. Rebuilding a long name at
+# every mismatching prefix makes the Bend checker expand each case.
+def dispatch(key: String, original: String, s: String, i: Bool) -> List<&2,Prop>:
   match key:
     case "background": prop("background-color",s,i)
     case "margin": edges("margin",i,words(s))
@@ -212,7 +214,10 @@ def property(key: String, s: String, i: Bool) -> List<&2,Prop>:
     case "grid-template-columns": grid(s,i)
     case "flex": flex(words(s),i)
     case "font": shorthand(words(s),i)
-    case k: prop(k,s,i)
+    case _: prop(original,s,i)
+
+def property(+key: String, s: String, i: Bool) -> List<&2,Prop>:
+  dispatch(key,key,s,i)
 
 def flags(k: String, xs: List<&2,String>) -> List<&2,Prop>:
   match xs:

@@ -32,11 +32,10 @@ def channels(xs: List<&2,String>) -> U32:
 def inside(s: String) -> String:
   String.reverse(String.drop(String.reverse(s),1n))
 
-def solid(s: String) -> U32:
+# Keep the functional parser out of the fallback arm for every
+# character in the color names.
+def named(s: String) -> U32:
   match s:
-    case SCon{'#',+tail}:
-      +n = String.length(tail)
-      Bool.pick(U32,Nat.is_eq(n,3n) || Nat.is_eq(n,6n),hex(tail,Bool.pick(U32,Nat.is_eq(n,3n),256,16),0,False{}),invalid())
     case "black": 0
     case "silver": 12632256
     case "gray": 8421504
@@ -57,9 +56,16 @@ def solid(s: String) -> U32:
     case "orange": 16753920
     case "rebeccapurple": 6697881
     case "transparent": 16777216
-    case +other:
-      Bool.pick(U32,String.starts_with(other,"rgb(") && String.ends_with(other,")"),
-        channels(String.split(inside(String.drop(other,4n)),',')),invalid())
+    case _: invalid()
+
+def solid(s: String) -> U32:
+  match s:
+    case SCon{'#',+tail}:
+      +n = String.length(tail)
+      Bool.pick(U32,Nat.is_eq(n,3n) || Nat.is_eq(n,6n),hex(tail,Bool.pick(U32,Nat.is_eq(n,3n),256,16),0,False{}),invalid())
+    case SCon{'r',SCon{'g',SCon{'b',SCon{'(',+tail}}}}:
+      Bool.pick(U32,String.ends_with(tail,")"),channels(String.split(inside(tail),',')),invalid())
+    case other: named(other)
 
 def light(xs: List<&2,String>) -> U32:
   match xs:

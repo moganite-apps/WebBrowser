@@ -80,11 +80,11 @@ All 14 pixel and behavior checks passed with seven and eight workers. They inclu
 
 The first attempt to compile a combined test program reached a 28.6 GB footprint before cancellation. This was the compiler process. The checker spent a long time on the fallback arms of the CSS color and property-name matches. The [optional compiler experiment](scroll-compiler.patch) separates the RGB parser from named colors and keeps the original longhand key outside the shorthand match. The extended CSS checks passed, including invalid values, RGB, hex, named colors and shared prefixes. The two test programs were built separately.
 
-The `base`, `two`, `four`, `seven` and `six` long replays did not use the CSS patch. In the short page trials only the four-column builds used it. Those opening differences include the CSS and entry-point changes. The gallery traversal itself is unchanged. The normal build uses neither patch.
+The `base`, `two`, `four`, `seven` and `six` long replays did not use the CSS patch. In the short page trials only the four-column builds used it. Those opening differences include the CSS and entry-point changes. The gallery traversal itself is unchanged. The 0.12.2 build used neither patch. [0.13.0](SELECTORS.md) includes the CSS changes and keeps the original scroll path.
 
 ## Reproduction
 
-Use the [pinned toolchain and offline inputs](GRID.md#reproduce-without-opening-a-window) on macOS. Use a separate source copy per renderer. Use either `scroll-columns.patch` or `scroll-lanes.patch` per experimental copy. Both apply directly to the default renderer. The long replays and samples used [ReleaseProbe](ReleaseProbe.bend) at `0f93024` for the original comparisons. The four-column long executable used a local copy of the same compiler and scheduler without the window clipboard binding. The replay never opens a window or calls that binding. The full-page trial used the same four-column renderer with the simplified CSS matches described above.
+Start from revision `63ea8bb` for these historical patches. Use the [pinned toolchain and offline inputs](GRID.md#reproduce-without-opening-a-window) on macOS. Use a separate source copy per renderer. Use either `scroll-columns.patch` or `scroll-lanes.patch` per experimental copy. Both apply directly to the default renderer. The long replays and samples used [ReleaseProbe](ReleaseProbe.bend) at `0f93024` for the original comparisons. The four-column long executable used a local copy of the same compiler and scheduler without the window clipboard binding. The replay never opens a window or calls that binding. The full-page trial used the same four-column renderer with the simplified CSS matches described above.
 
 ```sh
 export BEND_LIB="$PWD/build/hub"

@@ -6,7 +6,9 @@ type Node is Data:
   Node{tag: String, id: String, classes: List<&2,String>, link: Bool}
 
 type Part is Data:
-  Part{tag: String, id: String, class_name: String, link: Bool}
+  Part{tag: String, id: String, classes: List<&2,String>, link: Bool}
+  Child{}
+  Bad{}
 
 type Rule is Data:
   Rule{selector: List<&2,Part>, rank: U32, props: List<&2,D.Prop>}
@@ -26,56 +28,99 @@ def scan(s: String, comment: Bool, +level: U32, rev: String) -> String:
     case SCon{+c,t} False{}:
       scan(t,False{},level,SCon{Bool.pick(Char,Char.is_space(c),' ',c),rev})
 
-def split(xs: List<&2,String>, id: Bool, link: Bool) -> Part:
-  match xs id:
-    case tag <> Nil{} _: Part{String.to_lower(tag),"","",link}
-    case tag <> v <> Nil{} True{}: Part{String.to_lower(tag),v,"",link}
-    case tag <> v <> Nil{} False{}: Part{String.to_lower(tag),"",v,link}
-    case _ _: Part{"!","","",False{}}
+# Unescaped CSS identifiers. Keep class and ID case intact, including
+# non-ASCII characters. Numbers can occur after the initial character.
+def letter(+c: Char) -> Bool:
+  Chr{+v} = c
+  Char.is_alpha(c) || U32.is_eq(v,95) || (v >= 128 : U32)
 
-def simple(+s: String, link: Bool) -> Part:
-  +id = String.contains(s,"#")
-  split(String.split(s,Bool.pick(Char,id,'#','.')),id,link)
+def name_tail(s: String) -> Bool:
+  match s:
+    case SNil{}: True{}
+    case SCon{+c,t}: (letter(c) || Char.is_digit(c) || Char.is_eq(c,'-')) && name_tail(t)
 
-# Match links without consulting history. Keep unknown pseudo-classes
-# out of the rule budget, including :visited and compound state tests.
-def pseudo(xs: List<&2,String>) -> Part:
-  match xs:
-    case name <> Nil{}: simple(name,False{})
-    case name <> state <> Nil{}:
-      +key = String.to_lower(state)
-      Bool.pick(Part,String.eq(key,"link") || String.eq(key,"any-link"),simple(name,True{}),Part{"!","","",False{}})
-    case _: Part{"!","","",False{}}
+def name(s: String) -> Bool:
+  match s:
+    case SCon{'-',SCon{+c,t}}: (letter(c) || Char.is_eq(c,'-')) && name_tail(t)
+    case SCon{c,t}: letter(c) && name_tail(t)
+    case _: False{}
 
-def valid_path(xs: List<&2,Part>) -> Bool:
-  match xs:
-    case Nil{}: True{}
-    case Part{"!",i,c,l} <> tail: False{}
-    case p <> tail: valid_path(tail)
+def add(p: Part, kind: Char, +s: String) -> Part:
+  match p kind:
+    case Part{t,i,cs,l} 't':
+      Bool.pick(Part,name(s) || String.eq(s,"*"),Part{String.to_lower(s),i,cs,l},Bad{})
+    case Part{t,+i,cs,l} '#':
+      Bool.pick(Part,String.is_empty(i) && name(s),Part{t,s,cs,l},Bad{})
+    case Part{t,i,cs,l} '.':
+      Bool.pick(Part,name(s),Part{t,i,s <> cs,l},Bad{})
+    case Part{t,i,cs,False{}} ':':
+      +key = String.to_lower(s)
+      Bool.pick(Part,String.eq(key,"link") || String.eq(key,"any-link"),Part{t,i,cs,True{}},Bad{})
+    case _ _: Bad{}
 
-def score(xs: List<&2,Part>, +n: U32) -> U32:
-  match xs:
-    case Nil{}: n
-    case Part{+tag,id,c,link} <> rest:
-      +a = Bool.pick(U32,String.is_empty(tag) || String.eq(tag,"*"),0,1)
-      b = Bool.pick(U32,String.is_empty(c),0,16)
-      d = Bool.pick(U32,String.is_empty(id),0,256)
-      score(rest,(n + a + b + d + 16 * Bool.to_u32(link) : U32))
+# A compound tests one element. Never salvage the prefix of an
+# unsupported selector (in particular, an unknown state or :visited).
+def read_part(s: String, kind: Char, rev: String, p: Part) -> Part:
+  match s:
+    case SNil{}: add(p,kind,String.reverse(rev))
+    case SCon{'.',t}: read_part(t,'.',"",add(p,kind,String.reverse(rev)))
+    case SCon{'#',t}: read_part(t,'#',"",add(p,kind,String.reverse(rev)))
+    case SCon{':',t}: read_part(t,':',"",add(p,kind,String.reverse(rev)))
+    case SCon{c,t}: read_part(t,kind,SCon{c,rev},p)
 
+def simple(s: String) -> Part:
+  match s:
+    case SCon{'.',t}: read_part(t,'.',"",Part{"","",[],False{}})
+    case SCon{'#',t}: read_part(t,'#',"",Part{"","",[],False{}})
+    case SCon{':',t}: read_part(t,':',"",Part{"","",[],False{}})
+    case other: read_part(other,'t',"",Part{"","",[],False{}})
+
+# Rightmost compound first. A Child marker consumes no specificity
+# and no element of the four-compound budget.
 def parts(xs: List<&2,String>, acc: List<&2,Part>) -> List<&2,Part>:
   match xs:
     case Nil{}: acc
-    case token <> tail: parts(tail,pseudo(String.split(token,':')) <> acc)
+    case token <> tail: parts(tail,simple(token) <> acc)
 
-def group(xs: List<&2,String>, +props: List<&2,D.Prop>, +acc: List<&2,Rule>) -> List<&2,Rule>:
+def segment(xs: List<&2,String>, acc: List<&2,Part>) -> List<&2,Part>:
+  match xs:
+    case Nil{}: [Bad{}]
+    case tokens: parts(tokens,acc)
+
+def path(xs: List<&2,String>, acc: List<&2,Part>) -> List<&2,Part>:
+  match xs:
+    case Nil{}: [Bad{}]
+    case s <> Nil{}: segment(D.words(s),acc)
+    case s <> tail: path(tail,Child{} <> segment(D.words(s),acc))
+
+# One ID outranks all classes possible in 128 characters. A class
+# outweighs the maximum of four type selectors. Zero marks a bad path.
+def score(xs: List<&2,Part>, +count: U32, +n: U32) -> U32:
+  match xs count:
+    case Nil{} _: n
+    case Child{} <> tail _: score(tail,count,n)
+    case _ 4: 0
+    case Part{+tag,id,cs,link} <> rest _:
+      a = Bool.pick(U32,String.is_empty(tag) || String.eq(tag,"*"),0,1)
+      b = U32.from_nat(List.length(&2,String,cs))
+      d = Bool.pick(U32,String.is_empty(id),0,1024)
+      score(rest,(count + 1 : U32),(n + a + d + 8 * (b + Bool.to_u32(link)) : U32))
+    case _ _: 0
+
+def selector(ok: Bool, s: String, ps: List<&2,D.Prop>, +acc: List<&2,Rule>) -> List<&2,Rule>:
+  match ok:
+    case False{}: acc
+    case True{}:
+      +parts = path(String.split(s,'>'),[])
+      +rank = score(parts,0,1)
+      Bool.pick(List<&2,Rule>,U32.is_zero(rank),acc,Rule{parts,rank,ps} <> acc)
+
+def group(xs: List<&2,String>, +props: List<&2,D.Prop>, acc: List<&2,Rule>) -> List<&2,Rule>:
   match xs props:
     case _ Nil{}: acc
     case Nil{} _: acc
-    case +selector <> tail +ps:
-      +path = parts(D.words(String.take(selector,128n)),[])
-      valid = Nat.is_le(String.length(selector),128n) && Nat.is_le(List.length(&2,Part,path),4n)
-        && valid_path(path) && Bool.not(String.contains(selector,"@") || String.contains(selector,"[") || String.contains(selector,">"))
-      group(tail,ps,Bool.pick(List<&2,Rule>,valid,Rule{path,score(path,0),ps} <> acc,acc))
+    case +s <> tail +ps:
+      group(tail,ps,selector(Nat.is_le(String.length(s),128n),s,ps,acc))
 
 # Drop statement at-rules before a selector without interpreting semicolons
 # inside declarations or style attributes as rule boundaries.
@@ -112,27 +157,49 @@ def unsorted(s: String) -> List<&2,Rule>:
 def parse(s: String) -> List<&2,Rule>:
   List.sort(~Rule,~higher,unsorted(s))
 
-def fits(p: Part, n: Node) -> Bool:
-  Part{+t,+i,+c,+needs_link} = p
-  Node{tag,id,classes,link} = n
-  +universal = String.eq(t,"*")
-  (universal || String.eq(t,tag) || String.is_empty(t))
-    && (String.is_empty(i) || String.eq(i,id))
-    && (String.is_empty(c) || List.contains(~String,~String.eq,classes,c))
-    && (Bool.not(needs_link) || link)
-    && (needs_link || Bool.not(String.is_empty(t) && String.is_empty(i) && String.is_empty(c)))
+def has_classes(xs: List<&2,String>, +actual: List<&2,String>) -> Bool:
+  match xs:
+    case Nil{}: True{}
+    case x <> rest: List.contains(~String,~String.eq,actual,x) && has_classes(rest,actual)
 
-def ancestors(xs: List<&2,Node>, +parts: List<&2,Part>) -> Bool:
-  match xs parts:
-    case _ Nil{}: True{}
-    case Nil{} _: False{}
-    case n <> tail +p <> +rest:
-      ancestors(tail,Bool.pick(List<&2,Part>,fits(p,n),rest,p <> rest))
+def fits(p: Part, n: Node) -> Bool:
+  match p n:
+    case Part{+t,+i,cs,l} Node{tag,id,actual,link}:
+      (String.is_empty(t) || String.eq(t,"*") || String.eq(t,tag))
+        && (String.is_empty(i) || String.eq(i,id))
+        && (Bool.not(l) || link) && has_classes(cs,actual)
+    case _ _: False{}
+
+type Probe is Data:
+  Miss{}
+  Hit{left: List<&2,Part>, above: List<&2,Node>}
+
+def checked(ok: Bool, result: Probe) -> Probe:
+  match ok:
+    case True{}: result
+    case False{}: Miss{}
+
+# Match a whole chain of direct children at once. In "a > b c", an
+# inner b with the wrong parent must not hide a matching outer b.
+def direct(ps: List<&2,Part>, ns: List<&2,Node>) -> Probe:
+  match ps ns:
+    case p <> Child{} <> rest n <> tail: checked(fits(p,n),direct(rest,tail))
+    case p <> rest n <> tail: checked(fits(p,n),Hit{rest,tail})
+    case _ _: Miss{}
+
+# Anchor the first chain at the element. For each descendant gap, try
+# the nearest complete chain first. Each step consumes at least one node.
+def seek(fuel: List<&2,Node>, +ps: List<&2,Part>, ns: List<&2,Node>, fixed: Bool, found: Probe) -> Bool:
+  match fuel ns fixed found:
+    case _ _ _ Hit{Nil{},unused}: True{}
+    case _ <> f _ _ Hit{+rest,+above}: seek(f,rest,above,False{},direct(rest,above))
+    case _ <> f _ <> +tail False{} Miss{}: seek(f,ps,tail,False{},direct(ps,tail))
+    case _ _ _ _: False{}
 
 def matches(ps: List<&2,Part>, ns: List<&2,Node>) -> Bool:
   match ps ns:
-    case p <> parts n <> tail: fits(p,n) && ancestors(tail,parts)
-    case _ _: False{}
+    case p <> Nil{} n <> tail: fits(p,n)
+    case +xs +ys: seek(ys,xs,ys,True{},direct(xs,ys))
 
 def collect(xs: List<&2,Rule>, +path: List<&2,Node>) -> List<&2,D.Prop>:
   match xs:
