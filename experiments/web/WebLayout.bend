@@ -229,6 +229,7 @@ def images_at(xs: List<&2,T.Slot>, +x: U32, +y: U32, +final: Bool, tail: List<&2
 def target(role: O.Role, box: L.Box, links: List<&2,L.Box>) -> List<&2,L.Box>:
   match role:
     case O.Normal{}: box <> links
+    case O.Grid{template}: box <> links
     case _: links
 
 def targets(node: C.Block, +id: U32, x: U32, y: U32, w: U32, h: U32, links: List<&2,L.Box>) -> List<&2,L.Box>:

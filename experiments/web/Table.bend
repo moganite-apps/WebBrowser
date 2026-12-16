@@ -2,6 +2,7 @@
 # Each cell remains a normal group. The row renderer can then reuse the
 # same boxes for backgrounds, wrapped text, links and image reservations.
 import Base
+import ./Grid.bend as Grid
 import ./Content.bend as C
 import ./Flex.bend as X
 import ./FlexStyle.bend as O
@@ -141,6 +142,10 @@ def layout(ok: Bool, +t: X.Track, nodes: List<&2,C.Block>, fs: F.Fonts, vh: U32,
 
 def plan(kind: O.Role, style: S.Style, +t: X.Track, +nodes: List<&2,C.Block>, +fs: F.Fonts, +vh: U32) -> Plan:
   match kind:
+    case O.Grid{template}:
+      X.Track{d,wr,j,a,r,c,w,h,bg} = t
+      +track : X.Track = X.Track{1,1,0,a,r,c,w,h,bg}
+      Plan{track,Grid.layout(template,style,track,nodes,fs,vh)}
     case O.Table{code}:
       S.Style{f,b,z,l,k,al,u,i,mt,mr,mb,ml,pt,pr,pb,pl,v,m} = style
       X.Track{d,wr,j,a,r,c,+w,h,bg} = t

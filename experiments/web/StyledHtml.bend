@@ -37,14 +37,13 @@ def context(+tag: String, +a: List<&2,Dom.Attr>, parent: Context, rules: List<&2
   cascade = List.append(&2,D.Prop,local,C.collect(rules,here))
   +props = List.append(&2,D.Prop,cascade,Table.defaults(tag,a,pad,path))
   +style = S.compute(tag,props,old)
-  +flex = S.flex(style)
   +rel = U32.is_eq(C.get(props,"position",0),1)
   +mode = C.get(props,"display",0)
   +table = Bool.pick(String,(depth < 16 : U32),Table.prefix(tag,a,props,mode),"")
-  +group = (depth < 16 : U32) && (flex || S.flex(old) || rel || Bool.not(String.is_empty(table)))
+  +group = (depth < 16 : U32) && (S.grouped(style) || S.grouped(old) || rel || Bool.not(String.is_empty(table)))
   row = Bool.pick(S.Style,group,S.inner(style),style)
   separate = U32.is_eq(mode,3) || (Bool.not(U32.is_eq(mode,4)) && Bool.not(String.is_empty(H.block(tag))))
-  Context{style,here,S.show(row),table ++ Flex.prepare(group,props,flex,rel),(depth + 1 : U32),separate,pad}
+  Context{style,here,S.show(row),table ++ Flex.prepare(group,props,mode,rel),(depth + 1 : U32),separate,pad}
 
 def look(c: Context) -> S.Style:
   Context{s,p,k,o,d,b,pad} = c

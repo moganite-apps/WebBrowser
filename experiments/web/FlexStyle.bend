@@ -1,6 +1,7 @@
 # Formatting contexts travel through the worker protocol, with lengths
 # still in CSS units. Resolve them against the new width on every reflow.
 import Base
+import ./GridTemplate.bend as G
 import ./Style.bend as S
 import ./Cascade.bend as C
 import ./Declarations.bend as D
@@ -9,6 +10,7 @@ import ./Declarations.bend as D
 # typed prefix, so a column span cannot be interpreted as a flex factor.
 type Role is Data:
   Normal{}
+  Grid{template: G.Template}
   Table{spacing: U32}
   Row{}
   Cell{span: U32}
@@ -28,8 +30,7 @@ def opposite(+code: U32) -> U32:
 def offset(rel: Bool, +near: U32, far: U32) -> U32:
   Bool.pick(U32,rel,Bool.pick(U32,U32.is_eq(near,6000000),opposite(far),near),0)
 
-def encode(+p: List<&2,D.Prop>, flex: Bool, +rel: Bool) -> String:
-  d = Bool.pick(U32,flex,C.get(p,"flex-direction",1),0)
+def encode(+p: List<&2,D.Prop>, d: U32, +rel: Bool) -> String:
   x = offset(rel,C.get(p,"left",6000000),C.get(p,"right",6000000))
   y = offset(rel,C.get(p,"top",6000000),C.get(p,"bottom",6000000))
   String.join([U32.show(d),U32.show(C.get(p,"flex-wrap",0)),U32.show(C.get(p,"justify-content",0)),
@@ -38,10 +39,12 @@ def encode(+p: List<&2,D.Prop>, flex: Bool, +rel: Bool) -> String:
     U32.show(C.get(p,"align-self",4)),U32.show(C.get(p,"height",6000000)),U32.show(C.get(p,"box-sizing",0)),
     U32.show(x),U32.show(y)],",")
 
-def prepare(needed: Bool, p: List<&2,D.Prop>, flex: Bool, rel: Bool) -> String:
-  match needed:
-    case False{}: ""
-    case True{}: encode(p,flex,rel)
+def prepare(needed: Bool, +p: List<&2,D.Prop>, mode: U32, rel: Bool) -> String:
+  match needed mode:
+    case False{} _: ""
+    case True{} 5: G.encode(C.columns(p,None{})) ++ encode(p,1,rel)
+    case True{} 2: encode(p,C.get(p,"flex-direction",1),rel)
+    case True{} _: encode(p,0,rel)
 
 def role(o: Options) -> Role:
   Options{d,w,j,a,r,c,g,s,b,v,h,z,x,y,k} = o
@@ -69,8 +72,19 @@ def tagged(xs: List<&2,String>, table: Bool) -> Maybe<&2,Options>:
       Bool.pick(Maybe<&2,Options>,((n > 0) && (n <= 32) : U32),fields(tail,Cell{n}),None{})
     case _ _: None{}
 
+def grid_fields(template: Maybe<&2,G.Template>, s: String) -> Maybe<&2,Options>:
+  match template:
+    case Some{t}: fields(s,Grid{t})
+    case None{}: None{}
+
+def grid(xs: List<&2,String>) -> Maybe<&2,Options>:
+  match xs:
+    case spec <> tail <> Nil{}: grid_fields(G.decode(S.decode(String.split(spec,','))),tail)
+    case _: None{}
+
 def decode(value: String) -> Maybe<&2,Options>:
   match value:
+    case SCon{'G',s}: grid(String.split(s,':'))
     case SCon{'T',s}: tagged(String.split(s,':'),True{})
     case SCon{'C',s}: tagged(String.split(s,':'),False{})
     case SCon{'R',SCon{':',s}}: fields(s,Row{})

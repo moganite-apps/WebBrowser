@@ -57,6 +57,9 @@ def prefix(tag: String, attrs: List<&2,Dom.Attr>, +props: List<&2,D.Prop>, +mode
       value = Bool.pick(U32,U32.is_eq(C.get(props,"border-collapse",0),1),0,C.get(props,"border-spacing",gap))
       "T" ++ U32.show(value) ++ ":"
     case "tr" 0: "R:"
+    # A grid replaces the cell's formatting context. Never emit two
+    # role prefixes for one box, which would invalidate the whole reply.
+    case _ 5: ""
     case "td" _: span(attrs)
     case "th" _: span(attrs)
     case _ _: ""

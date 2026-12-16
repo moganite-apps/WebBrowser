@@ -1,10 +1,12 @@
 import Base
+import ./GridTemplate.bend as G
 import ./Values.bend as V
 
 # Only typed, supported values enter the cascade. Expand shorthands before
 # comparing importance and specificity against individual longhands.
 type Prop is Data:
   Prop{key: String, value: U32, important: Bool}
+  Columns{template: G.Template, important: Bool}
 
 def token(s: String) -> Bool:
   Bool.not(String.is_empty(s))
@@ -37,7 +39,7 @@ def display(s: String) -> U32:
     case "inline-block": 0
     case "flex": 2
     case "inline-flex": 2
-    case "grid": 0
+    case "grid": 5
     case _: V.invalid()
 
 def margin(+s: String) -> U32:
@@ -192,12 +194,22 @@ def flex(xs: List<&2,String>, i: Bool) -> List<&2,Prop>:
     case a <> b <> c <> Nil{}: triple(factor(a),factor(b),margin(c),i)
     case _: []
 
+def columns(template: Maybe<&2,G.Template>, i: Bool) -> List<&2,Prop>:
+  match template:
+    case Some{t}: [Columns{t,i}]
+    case None{}: []
+
+def grid(+s: String, i: Bool) -> List<&2,Prop>:
+  rep = String.starts_with(s,"repeat(") && String.ends_with(s,")")
+  columns(G.parse(rep,s,words(s)),i)
+
 def property(key: String, s: String, i: Bool) -> List<&2,Prop>:
   match key:
     case "background": prop("background-color",s,i)
     case "margin": edges("margin",i,words(s))
     case "padding": edges("padding",i,words(s))
     case "gap": gap(words(s),i)
+    case "grid-template-columns": grid(s,i)
     case "flex": flex(words(s),i)
     case "font": shorthand(words(s),i)
     case k: prop(k,s,i)

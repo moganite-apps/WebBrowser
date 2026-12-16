@@ -16,7 +16,8 @@ def hidden(s: Style) -> Bool:
   Style{fg,bg,z,l,w,a,u,h,t,r,b,x,i,j,k,o,p,q} = s
   U32.is_eq(h,1)
 
-def flex(s: Style) -> Bool:
+# Flex and grid both need independent boxes for their direct children.
+def grouped(s: Style) -> Bool:
   Style{fg,bg,z,l,w,a,u,h,t,r,b,x,i,j,k,o,p,q} = s
   U32.is_eq(h,2)
 
@@ -54,7 +55,7 @@ def compute(+tag: String, +props: List<&2,D.Prop>, parent: Style) -> Style:
   Style{Bool.pick(U32,U32.is_eq(ink,V.clear()),fg,ink),Bool.pick(U32,U32.is_eq(back,V.clear()),bg,back),size,line_code,
     C.get(props,"font-weight",Bool.pick(U32,title || String.eq(tag,"strong") || String.eq(tag,"b"),1,bold)),
     C.get(props,"text-align",align),C.get(props,"text-decoration",Bool.pick(U32,link,1,under)),
-    Bool.pick(U32,(display < 3 : U32),display,0),C.get(props,"margin-top",gap),C.get(props,"margin-right",margin),
+    Bool.pick(U32,U32.is_eq(display,5),2,Bool.pick(U32,(display < 3 : U32),display,0)),C.get(props,"margin-top",gap),C.get(props,"margin-right",margin),
     C.get(props,"margin-bottom",gap),C.get(props,"margin-left",margin),
     C.get(props,"padding-top",0),C.get(props,"padding-right",0),C.get(props,"padding-bottom",0),C.get(props,"padding-left",0),
     C.get(props,"width",6000000),C.get(props,"max-width",6000000)}

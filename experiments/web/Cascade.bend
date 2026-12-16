@@ -1,4 +1,5 @@
 import Base
+import ./GridTemplate.bend as G
 import ./Declarations.bend as D
 
 type Node is Data:
@@ -146,6 +147,7 @@ def winner(xs: List<&2,D.Prop>, +key: String, +best: U32, +priority: U32) -> U32
   match xs priority:
     case _ 2: best
     case Nil{} _: best
+    case D.Columns{t,i} <> tail r: winner(tail,key,best,r)
     case D.Prop{k,v,i} <> tail +rank:
       +score = (1 + Bool.to_u32(i) : U32)
       +use = (score > rank : U32) && String.eq(k,key)
@@ -153,3 +155,11 @@ def winner(xs: List<&2,D.Prop>, +key: String, +best: U32, +priority: U32) -> U32
 
 def get(xs: List<&2,D.Prop>, key: String, fallback: U32) -> U32:
   winner(xs,key,fallback,0)
+
+# Like winner, take the first normal rule unless an important rule wins.
+def columns(xs: List<&2,D.Prop>, best: Maybe<&2,G.Template>) -> G.Template:
+  match xs best:
+    case Nil{} chosen: Maybe.default(&2,G.Template,chosen,G.single())
+    case D.Columns{t,True{}} <> rest _: t
+    case D.Columns{t,False{}} <> rest None{}: columns(rest,Some{t})
+    case prop <> rest chosen: columns(rest,chosen)
