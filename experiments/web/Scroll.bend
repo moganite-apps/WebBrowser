@@ -66,14 +66,22 @@ def copy(+n: Nat, aligned: Bool, +band: Band, +x: U32, +y: U32, +size: U32) -> I
       Qua{copy(m,ok,band,x,y,s),copy(m,ok,band,r,y,s),copy(m,ok,band,x,b,s),copy(m,ok,band,r,b,s)}
     case _ _ Band{old,+full,delta,lo,hi}: Blit.tile(12n,old,full,x,(y + delta : U32),size,U32.is_eq(full,size))
 
-# A vertical shift cuts through two adjacent source squares. Stop at
-# equal solid neighbours. Otherwise descend locally to the first aligned
-# row and fold solid output again so repeated moves stay compact.
-# Only upper may leave a Pix for rows, and only if both colours match.
-def upper(a: Image, b: Image) -> Image:
-  match a b:
-    case Pix{+p} Pix{q}: Bool.pick(Image,U32.is_eq(p,q),Pix{p},Blit.quadrants(Pix{p}))
-    case img _: Blit.quadrants(img)
+# Two solid squares give a horizontal boundary. Only one half crosses
+# that boundary at each depth. Both columns share its exact image.
+def stripe(n: Nat, +a: Image, +b: Image, +delta: U32, +half: U32, center: Bool) -> Image:
+  match n center:
+    case _ True{}: Qua{a,a,b,b}
+    case 0n _: a
+    case 1n+m False{}:
+      +d = (delta % half : U32)
+      +h = (half / 2 : U32)
+      +mid = stripe(m,a,b,d,h,U32.is_eq(d,h))
+      Bool.pick(Image,(delta < half : U32),Qua{a,a,mid,mid},Qua{mid,mid,b,b})
+
+def solid(same: Bool, n: Nat, a: U32, b: U32, delta: U32, half: U32, center: Bool) -> Image:
+  match same:
+    case True{}: Pix{a}
+    case False{}: stripe(n,Pix{a},Pix{b},delta,half,center)
 
 def stack(first: Bool, a: Image, b: Image, c: Image, d: Image) -> Image:
   match first:
@@ -82,7 +90,7 @@ def stack(first: Bool, a: Image, b: Image, c: Image, d: Image) -> Image:
 
 def rows(n: Nat, a: Image, b: Image, +delta: U32, +half: U32, center: Bool) -> Image:
   match n a b center:
-    case _ Pix{p} _ _: Pix{p}
+    case k Pix{+p} Pix{+q} mid: solid(U32.is_eq(p,q),k,p,q,delta,half,mid)
     case _ Qua{p,q,r,s} Qua{t,u,v,w} True{}: V.join(r,s,t,u)
     case 1n++m Qua{p,q,+r,+s} Qua{+t,+u,v,w} False{}:
       +first = (delta < half : U32)
@@ -91,14 +99,16 @@ def rows(n: Nat, a: Image, b: Image, +delta: U32, +half: U32, center: Bool) -> I
       +mid = U32.is_eq(d,h)
       +l = Bool.pick(Image,first,r,v)
       +right = Bool.pick(Image,first,s,w)
-      nw = rows(m,upper(Bool.pick(Image,first,p,t),l),Blit.quadrants(l),d,h,mid)
-      ne = rows(m,upper(Bool.pick(Image,first,q,u),right),Blit.quadrants(right),d,h,mid)
-      sw = rows(m,upper(r,t),Blit.quadrants(t),d,h,mid)
-      se = rows(m,upper(s,u),Blit.quadrants(u),d,h,mid)
+      nw = rows(m,Bool.pick(Image,first,p,t),l,d,h,mid)
+      ne = rows(m,Bool.pick(Image,first,q,u),right,d,h,mid)
+      sw = rows(m,r,t,d,h,mid)
+      se = rows(m,s,u,d,h,mid)
       stack(first,nw,ne,sw,se)
-    case _ img _ _: img
+    # At most one solid neighbour needs expanding at each level.
+    case 1n+m left right mid: rows(m,Blit.quadrants(left),Blit.quadrants(right),delta,half,mid)
+    case 0n img _ _: img
 
-def reuse(n: Nat, aligned: Bool, +band: Band, +x: U32, y: U32, +size: U32) -> Image:
+def reuse(+n: Nat, aligned: Bool, +band: Band, +x: U32, y: U32, +size: U32) -> Image:
   match aligned band:
     case True{} Band{old,full,delta,lo,hi}:
       copy(n,U32.is_zero((delta % size : U32)),band,x,y,size)
@@ -109,8 +119,8 @@ def reuse(n: Nat, aligned: Bool, +band: Band, +x: U32, y: U32, +size: U32) -> Im
       +d = (top % size : U32)
       +h = (size / 2 : U32)
       a = Blit.tile(12n,old,full,x,top,size,False{})
-      +b = Blit.tile(12n,old,full,x,(top + size : U32),size,False{})
-      rows(n,upper(a,b),Blit.quadrants(b),d,h,U32.is_eq(d,h))
+      b = Blit.tile(12n,old,full,x,(top + size : U32),size,False{})
+      rows(Nat.add(n,n),a,b,d,h,U32.is_eq(d,h))
 
 def zone(b: Band, x: U32, +y: U32, +size: U32, w: U32, h: U32) -> U32:
   Band{old,full,delta,+lo,+hi} = b
@@ -142,9 +152,15 @@ def render(+k: Nat, code: U32, +band: Band, +idx: Regions.Index, +x: U32, +y: U3
       Qua{nw,ne,sw,se}
     case _ _: V.area(k,False{},idx,x,y,w,h)
 
-def paint(ok: Bool, band: Band, s: B.State, runs: List<&2,R.Run>, +k: Nat, +w: U32, +h: U32) -> Image:
+# Only whole 64 px cells are reused. A partial cell needs all its ink,
+# even when the logical overlap begins or ends inside that cell.
+def exposed(band: Band, idx: Regions.Index) -> Regions.Index:
+  Band{old,size,delta,lo,hi} = band
+  Regions.edges(idx,((lo + 63) / 64 * 64 : U32),(hi / 64 * 64 : U32))
+
+def paint(ok: Bool, +band: Band, s: B.State, runs: List<&2,R.Run>, +k: Nat, +w: U32, +h: U32) -> Image:
   match ok:
-    case True{}: render(k,3,band,V.indexed(s,2,w,h,runs),0,0,w,h)
+    case True{}: render(k,3,band,exposed(band,V.indexed(s,2,w,h,runs)),0,0,w,h)
     case False{}: V.body_image(2,s,w,h,k,runs)
 
 # Photo tiles only share a subtree on an exact tile boundary. Keep

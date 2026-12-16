@@ -48,6 +48,31 @@ def over(ps: D.Prims, rest: Index) -> Index:
 def build(ps: D.Prims) -> Index:
   over(ps,End{})
 
+# The middle of a wheel frame comes entirely from the previous image.
+# Remove spans inside that band once, before querying each exposed cell.
+# Preserve Draw.Bin.keep's one-pixel margin for boxes. Keep unfamiliar
+# shapes, including both ends of a clip, in their original order.
+def enclosed(one: D.Prims, lo: U32, hi: U32) -> Bool:
+  match one:
+    case D.PBox{x,+y,w,h,r,red,g,b,a,D.PNil{}}:
+      ((y >= U32.to_f32(lo) + 1.0) && (y + h <= U32.to_f32(hi) - 1.0) : F32)
+    case _: False{}
+
+def keep_box(skip: Bool, one: D.Prims, rest: Index) -> Index:
+  match skip:
+    case True{}: rest
+    case False{}: Shape{one,rest}
+
+def edges(idx: Index, +lo: U32, +hi: U32) -> Index:
+  match idx:
+    case End{}: End{}
+    case Shape{+one,next}:
+      keep_box(enclosed(one,lo,hi),one,edges(next,lo,hi))
+    case Span{ps,n,l,+t,r,+b,+at,next}:
+      At{dx,+dy,clip} = at
+      inside = ((t + dy >= lo + 1024) && (b + dy <= hi + 1024) : U32)
+      span(Bool.pick(U32,inside,0,n),ps,l,t,r,b,at,edges(next,lo,hi))
+
 def take(ps: D.Prims, +n: U32, +l: U32, +t: U32, +r: U32, +b: U32, +dx: U32, +dy: U32, rest: D.Prims) -> D.Prims:
   match ps n:
     case _ 0: rest

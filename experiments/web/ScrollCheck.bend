@@ -1,6 +1,8 @@
 # Exercise scroll in both directions against a fresh independent render.
 # Fractional rows, jumps and non-wheel batches must remain lossless.
 import Base
+import ./Regions.bend as Regions
+import ../navigation/Mobile.bend as Pixel
 import ./Scroll.bend as S
 import ./View.bend as V
 import ./Browser.bend as B
@@ -35,9 +37,45 @@ def sample(html: String, +fs: F.Fonts, +w: U32, +h: U32, +u: U32, deltas: List<&
   +s = I.open(html,cfg)
   cycle(deltas,s,V.draw(s,fs,u,w,h,False{},[]),cfg,fs,w,h,u)
 
+# With a 120..1090 pixel overlap, the first and last partial cells
+# still repaint. Keep a mask if even one of its four rows escapes.
+def edge_mask(y: U32, dy: U32) -> Regions.Index:
+  ink : D.Prims = D.PBlk{1024,(1024 + y : U32),1,1,1,1,0.0,0.0,0.0,1.0,D.PNil{}}
+  idx = Regions.layer(ink,Regions.At{0,dy,0},Regions.End{})
+  S.exposed(S.Band{Pix{0},2048,14,120,1090},idx)
+
+def empty(idx: Regions.Index) -> Bool:
+  match idx:
+    case Regions.End{}: True{}
+    case _: False{}
+
+def bounds() -> Bool:
+  box : D.Prims = D.PBox{0.0,128.0,64.0,8.0,0.0,0.0,0.0,0.0,1.0,D.PNil{}}
+  Bool.not(empty(edge_mask(120,7))) && empty(edge_mask(121,7))
+    && empty(edge_mask(1084,0)) && Bool.not(empty(edge_mask(1085,0)))
+    && Bool.not(Regions.enclosed(box,128,1088))
+
+# The source is solid above and below a seam. Probe both sides of
+# every possible cut through a 64 px tile, including odd displacements.
+def stripes(n: Nat) -> Bool:
+  match n:
+    case 0n: True{}
+    case 1n++k:
+      +d = (1 + U32.from_nat(k) : U32)
+      src : Image = Qua{Pix{1},Pix{1},Pix{2},Pix{2}}
+      +out = S.reuse(6n,False{},S.Band{src,128,d,0,64},0,0,64)
+      +cut = (64 - d : U32)
+      U32.is_eq(Pixel.pixel(6n,out,0,(cut - 1 : U32)),1)
+        && U32.is_eq(Pixel.pixel(6n,out,63,(cut - 1 : U32)),1)
+        && U32.is_eq(Pixel.pixel(6n,out,0,cut),2) && U32.is_eq(Pixel.pixel(6n,out,63,cut),2)
+        && stripes(k)
+
 def main() -> IO(Unit):
   do IO<Unit>:
     +fs : F.Fonts <- F.prepared("build/reader/")
+    Q.assert(bounds(),"edge mask or box margin")
+    Q.assert(stripes(63n),"solid seam")
+    IO.print("PASS partial cells, translated masks and all 63 stripe boundaries")
     +loop : List<&2,F32> = path(16n,(0.0 - 128.0 : F32),path(16n,128.0,[]))
     +moves : List<&2,F32> = [(0.0 - 128.0 : F32),16.0,48.0,(0.0 - 32.0 : F32),14.0,1.5,(0.0 - 96.0 : F32),
       (0.0 - 720.0 : F32),128.0,256.0,512.0]

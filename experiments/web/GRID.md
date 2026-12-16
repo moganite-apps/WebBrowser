@@ -60,7 +60,7 @@ The `gridonly` series runs the very same 0.12.0 binary on both sides, with 32 al
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 72 links, Flex → Grid | 32 | 3 / 5 / 6 / 10 → 3 / 5 / 7 / 28 | 0 → 5 | 393.5 → 393.5 | 1600 → 1580 | 21.64 → 21.85 |
 
-Both modes took 13 ms through first draw and 7 ms for paint at the median. The median total for 128 scrolls was also equal. Grid's median peak RSS was 0.21 MiB higher, with a higher peak in 22 of 32 pairs. Five of 4,096 Grid movements exceeded 16 ms, all in the last return trip of runs 13, 23 and 30. The five slow movements were 24, 28, 19, 26 and 18 ms. Flexbox had none. These small memory and tail costs remain open. Profile the final return trip and separate retained layout from temporary drawing allocations before expanding the grid budget.
+Both modes took 13 ms through first draw and 7 ms for paint at the median. The median total for 128 scrolls was also equal. Grid's median peak RSS was 0.21 MiB higher, with a higher peak in 22 of 32 pairs. Five of 4,096 Grid movements exceeded 16 ms, all in the last return trip of runs 13, 23 and 30. The five slow movements were 24, 28, 19, 26 and 18 ms. Flexbox had none. The [scroll follow-up](GRID-SCROLL.md) repeats this comparison, measures peak memory at six stops and checks the optimized renderer against full redraws.
 
 ### Earlier runs
 

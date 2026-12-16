@@ -52,9 +52,9 @@ def overlap(+xs: List<&2,W.Mark>, prev: List<&2,R.Run>, runs: List<&2,R.Run>, +a
   S.safe(prev,Paint.within(xs,a,(a + 509 : U32)),b,b,(b + 509 : U32),l,r)
     && S.safe(runs,Paint.within(xs,b,(b + 509 : U32)),b,a,(a + 509 : U32),l,r)
 
-def body(ok: Bool, band: S.Band, idx: Regions.Index) -> Image:
+def body(ok: Bool, +band: S.Band, idx: Regions.Index) -> Image:
   match ok:
-    case True{}: S.render(5n,3,band,idx,0,0,1600,1120)
+    case True{}: S.render(5n,3,band,S.exposed(band,idx),0,0,1600,1120)
     case False{}: V.area(5n,False{},idx,0,0,1600,1120)
 
 def show(coverage: S.Coverage, s: B.State, img: Image) -> Image:
