@@ -94,6 +94,11 @@ def value(k: String, +s: String) -> U32:
     case "justify-content": justify(s)
     case "align-items": place(s)
     case "align-self": Bool.pick(U32,String.eq(s,"auto"),4,place(s))
+    case "border-spacing":
+      +v = V.length(s)
+      Bool.pick(U32,U32.is_eq((v / 1000000 : U32),3),V.invalid(),v)
+    case "border-collapse":
+      Bool.pick(U32,String.eq(s,"collapse"),1,Bool.pick(U32,String.eq(s,"separate"),0,V.invalid()))
     case "row-gap": V.length(s)
     case "column-gap": V.length(s)
     case "flex-grow": factor(s)

@@ -16,14 +16,14 @@ type Owner is Data:
   Owner{css: String, loose: Bool}
 
 type Rows is Data:
-  Rows{owner: Owner, rev: List<&2,Part>, gap: Bool, lines: List<&2,String>, count: U32}
+  Rows{owner: Owner, rev: List<&2,Part>, gap: Bool, lines: List<&2,String>, count: U32, structures: U32}
 
 def count(r: Rows) -> U32:
-  Rows{owner,rev,gap,xs,n} = r
+  Rows{owner,rev,gap,xs,n,groups} = r
   n
 
 def owner(r: Rows) -> Owner:
-  Rows{o,rev,g,xs,n} = r
+  Rows{o,rev,g,xs,n,groups} = r
   o
 
 # Only clean text, ASCII URLs and numbers reach this separator.
@@ -51,19 +51,33 @@ def paragraph(o: Owner, xs: List<&2,Part>) -> String:
 
 def flush(r: Rows, next: Owner) -> Rows:
   match r:
-    case Rows{o,Nil{},g,xs,n}: Rows{next,[],False{},xs,n}
-    case Rows{o,rev,g,xs,n}: Rows{next,[],False{},paragraph(o,rev) <> xs,n}
+    case Rows{o,Nil{},g,xs,n,groups}: Rows{next,[],False{},xs,n,groups}
+    case Rows{o,rev,g,xs,n,groups}: Rows{next,[],False{},paragraph(o,rev) <> xs,n,groups}
 
-def start(r: Rows, css: String, opt: String) -> Rows:
-  Rows{o,rev,g,xs,n} = r
-  Rows{o,rev,g,(css ++ "\tF\t" ++ opt) <> xs,(n + 1 : U32)}
+# Keep table structure bounded without charging every row and empty
+# cell against the text and link budget. The decoder accepts 1,024 records.
+def full(r: Rows) -> Bool:
+  Rows{o,rev,g,xs,n,groups} = r
+  ((n >= 240) || (groups >= 240) : U32)
+
+def structural(opt: String) -> Bool:
+  match opt:
+    case SCon{'T',s}: True{}
+    case SCon{'R',s}: True{}
+    case SCon{'C',s}: True{}
+    case _: False{}
+
+def start(r: Rows, css: String, +opt: String) -> Rows:
+  Rows{o,rev,g,xs,n,groups} = r
+  +extra = Bool.to_u32(structural(opt))
+  Rows{o,rev,g,(css ++ "\tF\t" ++ opt) <> xs,(n + 1 - extra : U32),(groups + extra : U32)}
 
 def end(r: Rows) -> Rows:
-  Rows{o,rev,g,xs,n} = r
-  Rows{o,rev,g,"E" <> xs,n}
+  Rows{o,rev,g,xs,n,groups} = r
+  Rows{o,rev,g,"E" <> xs,n,groups}
 
 def results(r: Rows) -> H.Rows:
-  Rows{o,rev,g,xs,n} = r
+  Rows{o,rev,g,xs,n,groups} = r
   H.Rows{"",[],xs,n}
 
 def finish(+r: Rows) -> String:
@@ -76,8 +90,8 @@ def label(url: String, text: String) -> List<&2,String>:
 
 def word(empty: Bool, r: Rows, css: String, link: Link, value: String, first: Bool, last: Bool) -> Rows:
   match empty r link:
-    case True{} Rows{o,rev,g,xs,n} _: Rows{o,rev,g || first,xs,n}
-    case False{} Rows{o,rev,g,xs,n} Link{url,id}: Rows{o,Part{css,label(url,value),id,g || first} <> rev,last,xs,(n + 1 : U32)}
+    case True{} Rows{o,rev,g,xs,n,groups} _: Rows{o,rev,g || first,xs,n,groups}
+    case False{} Rows{o,rev,g,xs,n,groups} Link{url,id}: Rows{o,Part{css,label(url,value),id,g || first} <> rev,last,xs,(n + 1 : U32),groups}
 
 # Collapse ordinary whitespace once. Keep non-breaking spaces in words.
 def clean(raw: String, r: Rows, css: String, link: Link, +first: Bool, +gap: Bool, +rev: String) -> Rows:
@@ -93,18 +107,18 @@ def text(r: Rows, css: String, link: Link, raw: String) -> Rows:
   clean(String.take(raw,4096n),r,css,link,False{},False{},"")
 
 def line(r: Rows) -> Rows:
-  Rows{o,rev,g,xs,n} = r
-  Rows{o,Break{} <> rev,False{},xs,(n + 1 : U32)}
+  Rows{o,rev,g,xs,n,groups} = r
+  Rows{o,Break{} <> rev,False{},xs,(n + 1 : U32),groups}
 
 def picture(src: String, r: Rows, css: String, link: Link, +attrs: List<&2,Dom.Attr>) -> Rows:
   match src:
     case SNil{}: text(r,css,link,H.attr(attrs,"alt"))
     case url:
-      Rows{o,rev,g,xs,n} = r
+      Rows{o,rev,g,xs,n,groups} = r
       Link{to,id} = link
       +alt = String.take(H.clean(H.attr(attrs,"alt")),160n)
       title = Bool.pick(String,String.is_empty(alt),"Imagem",alt)
       w = U32.show(Pic.dimension(H.attr(attrs,"width")))
       h = U32.show(Pic.dimension(H.attr(attrs,"height")))
       fields : List<&2,String> = ["I",url,w,h,to,title]
-      Rows{o,Part{css,fields,id,g} <> rev,False{},xs,(n + 1 : U32)}
+      Rows{o,Part{css,fields,id,g} <> rev,False{},xs,(n + 1 : U32),groups}

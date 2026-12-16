@@ -16,19 +16,32 @@ def roundtrip(s: Maybe<&2,S.Style>) -> Bool:
     case Some{v}: check(v)
     case _: False{}
 
+def links() -> IO(Unit):
+  +rules = C.parse("a:link{color:red} a{color:blue} a:visited{color:green!important} .note :any-link{text-decoration:none}")
+  +to : C.Node = C.Node{"a","",[],True{}}
+  +plain : C.Node = C.Node{"a","",[],False{}}
+  note : C.Node = C.Node{"td","",["note"],False{}}
+  do IO<Unit>:
+    Q.assert(U32.is_eq(C.get(C.collect(rules,[to]),"color",0),16711680),"link specificity")
+    Q.assert(U32.is_eq(C.get(C.collect(rules,[plain]),"color",0),255),"anchor without href")
+    Q.assert(U32.is_zero(C.get(C.collect(rules,[to,note]),"text-decoration",1)),"descendant link")
+    Q.assert(U32.is_eq(V.length("12pt"),1600) && U32.is_eq(V.length("8.5pt"),1133)
+      && U32.is_eq(V.length("8000pt"),V.invalid()),"CSS points")
+
 def main() -> IO(Unit):
   +rules = C.parse("/* p{color:yellow} */ body{font-size:20px;text-align:center}"
     ++ "p{color:red} .card{color:green!important} #feature{color:#123!important} p.card{font-size:120%}"
     ++ "main .card{line-height:1.5; font-weight:bold} aside .card{display:none}"
     ++ "p,h1{margin:8px 2em 6px 0} p{background:blue} p{background:rgb(255, 0, 0)}"
     ++ "@media print{p{display:none!important}} p:hover{color:red!important}")
-  +body : C.Node = C.Node{"body","",[]}
-  +p : C.Node = C.Node{"p","feature",["a","card"]}
+  +body : C.Node = C.Node{"body","",[],False{}}
+  +p : C.Node = C.Node{"p","feature",["a","card"],False{}}
   +parent = S.compute("body",C.collect(rules,[body]),S.initial())
-  props = C.collect(rules,[p,C.Node{"main","",[]},body])
+  props = C.collect(rules,[p,C.Node{"main","",[],False{}},body])
   +test = S.compute("p",List.append(&2,D.Prop,D.parse("color:black;font-size:oops"),props),parent)
-  +hidden = S.compute("p",C.collect(rules,[p,C.Node{"aside","",[]},body]),parent)
+  +hidden = S.compute("p",C.collect(rules,[p,C.Node{"aside","",[],False{}},body]),parent)
   do IO<Unit>:
+    links()
     Q.assert(check(test) && Bool.not(S.hidden(test)),S.show(test))
     Q.assert(S.hidden(hidden),"descendant selector")
     Q.assert(roundtrip(S.read(S.show(test))),"computed style encoding")

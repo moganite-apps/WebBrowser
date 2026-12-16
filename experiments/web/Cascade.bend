@@ -2,10 +2,10 @@ import Base
 import ./Declarations.bend as D
 
 type Node is Data:
-  Node{tag: String, id: String, classes: List<&2,String>}
+  Node{tag: String, id: String, classes: List<&2,String>, link: Bool}
 
 type Part is Data:
-  Part{tag: String, id: String, class_name: String}
+  Part{tag: String, id: String, class_name: String, link: Bool}
 
 type Rule is Data:
   Rule{selector: List<&2,Part>, rank: U32, props: List<&2,D.Prop>}
@@ -25,30 +25,46 @@ def scan(s: String, comment: Bool, +level: U32, rev: String) -> String:
     case SCon{+c,t} False{}:
       scan(t,False{},level,SCon{Bool.pick(Char,Char.is_space(c),' ',c),rev})
 
-def split(xs: List<&2,String>, id: Bool) -> Part:
+def split(xs: List<&2,String>, id: Bool, link: Bool) -> Part:
   match xs id:
-    case tag <> Nil{} _: Part{String.to_lower(tag),"",""}
-    case tag <> v <> Nil{} True{}: Part{String.to_lower(tag),v,""}
-    case tag <> v <> Nil{} False{}: Part{String.to_lower(tag),"",v}
-    case _ _: Part{"!","",""}
+    case tag <> Nil{} _: Part{String.to_lower(tag),"","",link}
+    case tag <> v <> Nil{} True{}: Part{String.to_lower(tag),v,"",link}
+    case tag <> v <> Nil{} False{}: Part{String.to_lower(tag),"",v,link}
+    case _ _: Part{"!","","",False{}}
 
-def part(+s: String) -> Part:
+def simple(+s: String, link: Bool) -> Part:
   +id = String.contains(s,"#")
-  split(String.split(s,Bool.pick(Char,id,'#','.')),id)
+  split(String.split(s,Bool.pick(Char,id,'#','.')),id,link)
+
+# Match links without consulting history. Keep unknown pseudo-classes
+# out of the rule budget, including :visited and compound state tests.
+def pseudo(xs: List<&2,String>) -> Part:
+  match xs:
+    case name <> Nil{}: simple(name,False{})
+    case name <> state <> Nil{}:
+      +key = String.to_lower(state)
+      Bool.pick(Part,String.eq(key,"link") || String.eq(key,"any-link"),simple(name,True{}),Part{"!","","",False{}})
+    case _: Part{"!","","",False{}}
+
+def valid_path(xs: List<&2,Part>) -> Bool:
+  match xs:
+    case Nil{}: True{}
+    case Part{"!",i,c,l} <> tail: False{}
+    case p <> tail: valid_path(tail)
 
 def score(xs: List<&2,Part>, +n: U32) -> U32:
   match xs:
     case Nil{}: n
-    case Part{+tag,id,c} <> rest:
+    case Part{+tag,id,c,link} <> rest:
       +a = Bool.pick(U32,String.is_empty(tag) || String.eq(tag,"*"),0,1)
       b = Bool.pick(U32,String.is_empty(c),0,16)
       d = Bool.pick(U32,String.is_empty(id),0,256)
-      score(rest,(n + a + b + d : U32))
+      score(rest,(n + a + b + d + 16 * Bool.to_u32(link) : U32))
 
 def parts(xs: List<&2,String>, acc: List<&2,Part>) -> List<&2,Part>:
   match xs:
     case Nil{}: acc
-    case token <> tail: parts(tail,part(token) <> acc)
+    case token <> tail: parts(tail,pseudo(String.split(token,':')) <> acc)
 
 def group(xs: List<&2,String>, +props: List<&2,D.Prop>, +acc: List<&2,Rule>) -> List<&2,Rule>:
   match xs props:
@@ -57,7 +73,7 @@ def group(xs: List<&2,String>, +props: List<&2,D.Prop>, +acc: List<&2,Rule>) -> 
     case +selector <> tail +ps:
       +path = parts(D.words(String.take(selector,128n)),[])
       valid = Nat.is_le(String.length(selector),128n) && Nat.is_le(List.length(&2,Part,path),4n)
-        && Bool.not(String.contains(selector,"@") || String.contains(selector,":") || String.contains(selector,"[") || String.contains(selector,">"))
+        && valid_path(path) && Bool.not(String.contains(selector,"@") || String.contains(selector,"[") || String.contains(selector,">"))
       group(tail,ps,Bool.pick(List<&2,Rule>,valid,Rule{path,score(path,0),ps} <> acc,acc))
 
 # Drop statement at-rules before a selector without interpreting semicolons
@@ -96,13 +112,14 @@ def parse(s: String) -> List<&2,Rule>:
   List.sort(~Rule,~higher,unsorted(s))
 
 def fits(p: Part, n: Node) -> Bool:
-  Part{+t,+i,+c} = p
-  Node{tag,id,classes} = n
+  Part{+t,+i,+c,+needs_link} = p
+  Node{tag,id,classes,link} = n
   +universal = String.eq(t,"*")
   (universal || String.eq(t,tag) || String.is_empty(t))
     && (String.is_empty(i) || String.eq(i,id))
     && (String.is_empty(c) || List.contains(~String,~String.eq,classes,c))
-    && Bool.not(String.is_empty(t) && String.is_empty(i) && String.is_empty(c))
+    && (Bool.not(needs_link) || link)
+    && (needs_link || Bool.not(String.is_empty(t) && String.is_empty(i) && String.is_empty(c)))
 
 def ancestors(xs: List<&2,Node>, +parts: List<&2,Part>) -> Bool:
   match xs parts:

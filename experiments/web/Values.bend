@@ -73,6 +73,8 @@ def color(+s: String) -> U32:
 def unit(s: String, +v: U32, line: Bool) -> U32:
   match s:
     case "px": v
+    # 96 CSS px and 72 pt per inch. Keep hundredths until layout.
+    case "pt": Bool.pick(U32,(v < 750000 : U32),((v * 4 + 1) / 3 : U32),invalid())
     case "em": (1000000 + v : U32)
     case "rem": (2000000 + v : U32)
     case "%": (3000000 + v : U32)

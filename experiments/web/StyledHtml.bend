@@ -1,6 +1,7 @@
 # Compute the cascade while the DOM still has selectors and ancestry.
 import Base
 import ./InlineSource.bend as I
+import ./TableSource.bend as Table
 import ./Sheets.bend as X
 import ./Address.bend as A
 import ./ImageSource.bend as Pic
@@ -14,32 +15,47 @@ import element-html@0.1.0.2/dom.bend as Dom
 import bend-kit-url@0.4.1.0/url.bend as U
 
 type Context is Data:
-  Context{style: S.Style, path: List<&2,C.Node>, prefix: String, options: String, depth: U32, separate: Bool}
+  Context{style: S.Style, path: List<&2,C.Node>, prefix: String, options: String, depth: U32, separate: Bool, cell_padding: U32}
+
+def has_href(attrs: List<&2,Dom.Attr>) -> Bool:
+  match attrs:
+    case Nil{}: False{}
+    case Dom.Attr{"href",value} <> rest: True{}
+    case a <> rest: has_href(rest)
+
+def hyperlink(tag: String, attrs: List<&2,Dom.Attr>) -> Bool:
+  match tag:
+    case "a": has_href(attrs)
+    case "area": has_href(attrs)
+    case _: False{}
 
 def context(+tag: String, +a: List<&2,Dom.Attr>, parent: Context, rules: List<&2,C.Rule>) -> Context:
-  Context{+old,path,prev,opts,+depth,sep} = parent
-  +here : List<&2,C.Node> = C.Node{tag,H.attr(a,"id"),D.words(C.scan(H.attr(a,"class"),False{},0,""))} <> List.take(&2,C.Node,path,15n)
+  Context{+old,+path,prev,opts,+depth,sep,parent_pad} = parent
+  +here : List<&2,C.Node> = C.Node{tag,H.attr(a,"id"),D.words(C.scan(H.attr(a,"class"),False{},0,"")),hyperlink(tag,a)} <> List.take(&2,C.Node,path,15n)
   local = D.parse(C.scan(String.take(H.attr(a,"style"),4096n),False{},0,""))
-  +props = List.append(&2,D.Prop,local,C.collect(rules,here))
+  +pad = Table.padding(tag,a,parent_pad)
+  cascade = List.append(&2,D.Prop,local,C.collect(rules,here))
+  +props = List.append(&2,D.Prop,cascade,Table.defaults(tag,a,pad,path))
   +style = S.compute(tag,props,old)
   +flex = S.flex(style)
   +rel = U32.is_eq(C.get(props,"position",0),1)
-  +group = (depth < 16 : U32) && (flex || S.flex(old) || rel)
-  row = Bool.pick(S.Style,group,S.inner(style),style)
   +mode = C.get(props,"display",0)
+  +table = Bool.pick(String,(depth < 16 : U32),Table.prefix(tag,a,props,mode),"")
+  +group = (depth < 16 : U32) && (flex || S.flex(old) || rel || Bool.not(String.is_empty(table)))
+  row = Bool.pick(S.Style,group,S.inner(style),style)
   separate = U32.is_eq(mode,3) || (Bool.not(U32.is_eq(mode,4)) && Bool.not(String.is_empty(H.block(tag))))
-  Context{style,here,S.show(row),Flex.prepare(group,props,flex,rel),(depth + 1 : U32),separate}
+  Context{style,here,S.show(row),table ++ Flex.prepare(group,props,flex,rel),(depth + 1 : U32),separate,pad}
 
 def look(c: Context) -> S.Style:
-  Context{s,p,k,o,d,b} = c
+  Context{s,p,k,o,d,b,pad} = c
   s
 
 def key(c: Context) -> String:
-  Context{s,p,k,o,d,b} = c
+  Context{s,p,k,o,d,b,pad} = c
   k
 
 def options(c: Context) -> String:
-  Context{s,p,k,o,d,b} = c
+  Context{s,p,k,o,d,b,pad} = c
   o
 
 type Frame is Data:
@@ -49,7 +65,7 @@ type Walk is Data:
   Walk{stack: List<&2,Frame>, rows: I.Rows}
 
 def block(c: Context) -> Bool:
-  Context{s,p,k,o,d,b} = c
+  Context{s,p,k,o,d,b,pad} = c
   b
 
 def restore(back: Maybe<&2,I.Owner>, close: Bool, r: I.Rows) -> I.Rows:
@@ -124,23 +140,23 @@ def walk(fuel: Nat, todo: Walk, +rules: List<&2,C.Rule>, +base: Pic.Site, +body:
     case 1n+n Walk{Frame{Dom.TextNode{s,id} <> tail,+p,back,close,+to} <> rest,+r}:
       +stack : List<&2,Frame> = Frame{tail,p,back,close,to} <> rest
       next : Walk = Walk{stack,I.text(r,key(p),to,s)}
-      walk(n,bounded((I.count(r) >= 240 : U32),stack,r,body,next),rules,base,body)
+      walk(n,bounded(I.full(r),stack,r,body,next),rules,base,body)
     case 1n+n Walk{Frame{Dom.Element{+tag,+attrs,xs} <> tail,+p,back,close,+to} <> rest,+r}:
       +child = context(tag,attrs,p,rules)
       hide = String.eq(tag,"#comment") || H.hidden(attrs) || H.skip(tag) || S.hidden(look(child))
       +stack : List<&2,Frame> = Frame{tail,p,back,close,to} <> rest
       next = element(hide,tag,attrs,xs,stack,r,child,base,to)
-      walk(n,bounded((I.count(r) >= 240 : U32),stack,r,body,next),rules,base,body)
+      walk(n,bounded(I.full(r),stack,r,body,next),rules,base,body)
 
 def styled(+doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>) -> String:
-  root : Context = Context{S.initial(),[],"","",0,False{}}
+  root : Context = Context{S.initial(),[],"","",0,False{},1}
   +html = context("html",Dom.attrs_of(doc),root,rules)
   +node = Parse.body(doc)
   +body = context("body",Dom.attrs_of(node),html,rules)
   +start = S.show(S.inner(look(body)))
   +wrap = Bool.not(String.is_empty(options(body)))
   +own : I.Owner = I.Owner{start,True{}}
-  +rows : I.Rows = I.Rows{own,[],False{},[],0}
+  +rows : I.Rows = I.Rows{own,[],False{},[],0,0}
   first = Bool.pick(I.Rows,wrap,I.start(rows,start,options(body)),rows)
   stack : List<&2,Frame> = [Frame{Dom.children_of(node),body,Some{own},wrap,I.Link{"",0}}]
   +out = walk(65536n,Walk{stack,first},rules,base,start)

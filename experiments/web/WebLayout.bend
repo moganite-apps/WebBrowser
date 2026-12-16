@@ -5,6 +5,8 @@ import ./Inline.bend as I
 import ./Photo.bend as T
 import ./Gallery.bend as G
 import ./Flex.bend as X
+import ./FlexStyle.bend as O
+import ./Table.bend as Table
 import ./Values.bend as V
 import ./Style.bend as S
 import ./Content.bend as C
@@ -224,10 +226,16 @@ def images_at(xs: List<&2,T.Slot>, +x: U32, +y: U32, +final: Bool, tail: List<&2
     case Nil{}: tail
     case T.Slot{a,l,t} <> rest: T.Slot{a,coordinate((l + x : U32),final),coordinate((t + y : U32),final)} <> images_at(rest,x,y,final,tail)
 
+def target(role: O.Role, box: L.Box, links: List<&2,L.Box>) -> List<&2,L.Box>:
+  match role:
+    case O.Normal{}: box <> links
+    case _: links
+
 def targets(node: C.Block, +id: U32, x: U32, y: U32, w: U32, h: U32, links: List<&2,L.Box>) -> List<&2,L.Box>:
   match node:
     case C.Group{s,o,C.Block{st,D.Anchor{to,text}} <> Nil{}}:
-      L.Box{id,to,y,U32.to_f32(w),x,h} <> links
+      # Only an anchor that owns the box can extend into its padding.
+      target(O.role(o),L.Box{id,to,y,U32.to_f32(w),x,h},links)
     case _: links
 
 def paste(prev: Scene, piece: Piece, left: U32, top: U32, +height: U32, end: U32, margin: U32, paper: U32, +final: Bool) -> Scene:
@@ -406,9 +414,10 @@ def pieces(fuel: Nat, xs: List<&2,X.Box>, +fs: F.Fonts, +vh: U32, +id: U32) -> L
     case _ Nil{}: []
     case 1n++n +box <> rest:
       X.Box{X.Item{+node,X.Edges{mt,mr,mb,ml,pt,pr,pb,pl},base,cap,+h,g,s,a,f,dx,dy},x,w,start} = box
-      +track = X.track(node,w,h,vh)
-      children = X.arrange(track,X.children(node),fs,vh)
-      nested = pieces(n,children,fs,vh,id)
+      input = X.track(node,w,h,vh)
+      +plan = Table.plan(O.role(X.options(node)),C.style_of(node),input,X.children(node),fs,vh)
+      track = Table.track(plan)
+      nested = pieces(n,Table.boxes(plan),fs,vh,id)
       +sc = content(node,nested,track,fs,vh,id)
       hgt = (pt + U32.max(h,length(sc)) + pb : U32)
       Piece{box,sc,hgt} <> pieces(n,rest,fs,vh,count(sc))

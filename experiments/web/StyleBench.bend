@@ -37,8 +37,19 @@ def mixed(n: Nat) -> String:
     case 1n++m:
       "<p class='copy'>A page with <strong>text and a second line</strong> of words to measure the cost of reading, wrapping and scrolling. N" ++ Nat.show(m) ++ "</p>" ++ mixed(m)
 
+# The same 30 rows must scroll by a full 1,024 px in either layout.
+def timetable(n: Nat) -> String:
+  match n:
+    case 0n: ""
+    case 1n++m:
+      "<tr><td>08:15</td><td><a href='/trip'>Campo Grande para Bonito</a></td><td>Plataforma "
+        ++ Nat.show(m) ++ "</td></tr>" ++ timetable(m)
+
 def fixture(source: String) -> String:
   match source:
+    case "table":
+      "<style>body{margin:0}table{width:100%}td{padding:18px 10px;line-height:21px}</style><body><table>"
+        ++ timetable(30n) ++ "</table></body>"
     case "inline":
       "<!doctype html><head>" ++ sheet() ++ "</head><body><h1>One day by the sea</h1><a href='/two'>Next page</a>" ++ mixed(48n) ++ "</body>"
     case css: markup(css,"N")
@@ -104,6 +115,7 @@ def run(+source: String, +cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
 
 def choose(xs: List<String>) -> String:
   match xs:
+    case _ <> "table" <> Nil{}: "table"
     case _ <> "plain" <> Nil{}: ""
     case _ <> "inline" <> Nil{}: "inline"
     # Same text and widths as styled, with all 50 items in one flex column.

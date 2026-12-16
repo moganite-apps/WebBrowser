@@ -73,7 +73,7 @@ def mixed(xs: List<&2,Dom.Node>, prev: Bool, anchor: Bool) -> Bool:
       (prev && link) || mixed(rest,link,link)
 
 def markup(+tag: String, xs: List<&2,Dom.Node>) -> Bool:
-  String.eq(tag,"strong") || String.eq(tag,"b") || String.eq(tag,"br") || String.eq(tag,"span")
+  String.eq(tag,"table") || String.eq(tag,"strong") || String.eq(tag,"b") || String.eq(tag,"br") || String.eq(tag,"span")
     || mixed(xs,False{},False{})
 
 def collect(fuel: Nat, xs: List<&2,Dom.Node>, +origin: U.Abs, +base: U.Abs, plan: Plan) -> Plan:
