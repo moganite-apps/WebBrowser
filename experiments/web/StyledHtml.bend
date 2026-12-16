@@ -1,5 +1,6 @@
 # Compute the cascade while the DOM still has selectors and ancestry.
 import Base
+import ./StylePool.bend as P
 import ./Widths.bend as W
 import ./InlineSource.bend as I
 import ./TableSource.bend as Table
@@ -16,7 +17,7 @@ import element-html@0.1.0.2/dom.bend as Dom
 import bend-kit-url@0.4.1.0/url.bend as U
 
 type Context is Data:
-  Context{style: S.Style, path: List<&2,C.Node>, prefix: String, options: String, depth: U32, separate: Bool, cell_padding: U32}
+  Context{style: S.Style, path: List<&2,C.Node>, prefix: String, box: String, options: String, depth: U32, separate: Bool, cell_padding: U32}
 
 def has_href(attrs: List<&2,Dom.Attr>) -> Bool:
   match attrs:
@@ -30,8 +31,35 @@ def hyperlink(tag: String, attrs: List<&2,Dom.Attr>) -> Bool:
     case "area": has_href(attrs)
     case _: False{}
 
-def context(+tag: String, +a: List<&2,Dom.Attr>, parent: Context, rules: List<&2,C.Rule>) -> Context:
-  Context{+old,+path,prev,opts,+depth,sep,parent_pad} = parent
+type Bound is Data:
+  Bound{value: Context, pool: P.Pool}
+
+def bound_value(b: Bound) -> Context:
+  Bound{c,p} = b
+  c
+
+def next_pool(b: Bound) -> P.Pool:
+  Bound{c,p} = b
+  p
+
+type Batch is Data:
+  Batch{lines: List<&2,String>, pool: P.Pool}
+
+def lines(b: Batch) -> List<&2,String>:
+  Batch{xs,p} = b
+  xs
+
+def shared(b: Batch) -> P.Pool:
+  Batch{xs,p} = b
+  p
+
+def box_key(group: Bool, pool: P.Pool, s: S.Style) -> P.Code:
+  match group:
+    case True{}: P.intern(pool,s)
+    case False{}: P.Code{"",pool}
+
+def context(+tag: String, +a: List<&2,Dom.Attr>, parent: Context, rules: List<&2,C.Rule>, pool: P.Pool) -> Bound:
+  Context{+old,+path,prev,bk,opts,+depth,sep,parent_pad} = parent
   +here : List<&2,C.Node> = C.Node{tag,H.attr(a,"id"),D.words(C.scan(H.attr(a,"class"),False{},0,"")),hyperlink(tag,a)} <> List.take(&2,C.Node,path,15n)
   local = D.parse(C.scan(String.take(H.attr(a,"style"),4096n),False{},0,""))
   +pad = Table.padding(tag,a,parent_pad)
@@ -44,18 +72,28 @@ def context(+tag: String, +a: List<&2,Dom.Attr>, parent: Context, rules: List<&2
   +group = (depth < 16 : U32) && (S.grouped(style) || S.grouped(old) || rel || Bool.not(String.is_empty(table)))
   row = Bool.pick(S.Style,group,S.inner(style),style)
   separate = U32.is_eq(mode,3) || (Bool.not(U32.is_eq(mode,4)) && Bool.not(String.is_empty(H.block(tag))))
-  Context{style,here,S.show(row),table ++ Flex.prepare(group,props,mode,rel),(depth + 1 : U32),separate,pad}
+  +prefix_pair = P.intern(pool,row)
+  prefix = P.key(prefix_pair)
+  updated = P.updated(prefix_pair)
+  +box_pair = box_key(group,updated,style)
+  box = P.key(box_pair)
+  after = P.updated(box_pair)
+  Bound{Context{style,here,prefix,box,table ++ Flex.prepare(group,props,mode,rel),(depth + 1 : U32),separate,pad},after}
+
+def box(c: Context) -> String:
+  Context{s,p,k,z,o,d,b,pad} = c
+  z
 
 def look(c: Context) -> S.Style:
-  Context{s,p,k,o,d,b,pad} = c
+  Context{s,p,k,z,o,d,b,pad} = c
   s
 
 def key(c: Context) -> String:
-  Context{s,p,k,o,d,b,pad} = c
+  Context{s,p,k,z,o,d,b,pad} = c
   k
 
 def options(c: Context) -> String:
-  Context{s,p,k,o,d,b,pad} = c
+  Context{s,p,k,z,o,d,b,pad} = c
   o
 
 type Frame is Data:
@@ -65,7 +103,7 @@ type Walk is Data:
   Walk{stack: List<&2,Frame>, rows: I.Rows}
 
 def block(c: Context) -> Bool:
-  Context{s,p,k,o,d,b,pad} = c
+  Context{s,p,k,z,o,d,b,pad} = c
   b
 
 def restore(back: Maybe<&2,I.Owner>, close: Bool, r: I.Rows) -> I.Rows:
@@ -76,7 +114,7 @@ def restore(back: Maybe<&2,I.Owner>, close: Bool, r: I.Rows) -> I.Rows:
 
 def enter(group: Bool, +c: Context, r: I.Rows) -> I.Rows:
   match group:
-    case True{}: I.start(I.flush(r,I.Owner{key(c),True{}}),S.show(look(c)),options(c))
+    case True{}: I.start(I.flush(r,I.Owner{key(c),True{}}),box(c),options(c))
     case False{}: I.flush(r,I.Owner{key(c),False{}})
 
 def open_box(separate: Bool, group: Bool, c: Context, r: I.Rows) -> I.Rows:
@@ -138,37 +176,43 @@ def output_lines(rows: H.Rows) -> List<&2,String>:
 def finish(+r: I.Rows) -> List<&2,String>:
   output_lines(I.results(I.flush(r,I.owner(r))))
 
-def walk(fuel: Nat, todo: Walk, +rules: List<&2,C.Rule>, +base: Pic.Site, +body: String) -> List<&2,String>:
+def walk(fuel: Nat, todo: Walk, +rules: List<&2,C.Rule>, +base: Pic.Site, +body: String, +pool: P.Pool) -> Batch:
   match fuel todo:
-    case 0n Walk{xs,r}: finish(limit(xs,r,body))
-    case _ Walk{Nil{},r}: finish(r)
+    case 0n Walk{xs,r}: Batch{finish(limit(xs,r,body)),pool}
+    case _ Walk{Nil{},r}: Batch{finish(r),pool}
     case 1n+n Walk{Frame{Nil{},p,back,close,to} <> rest,r}:
-      walk(n,Walk{rest,restore(back,close,r)},rules,base,body)
+      walk(n,Walk{rest,restore(back,close,r)},rules,base,body,pool)
     case 1n+n Walk{Frame{Dom.TextNode{s,id} <> tail,+p,back,close,+to} <> rest,+r}:
       +stack : List<&2,Frame> = Frame{tail,p,back,close,to} <> rest
       next : Walk = Walk{stack,I.text(r,key(p),to,s)}
-      walk(n,bounded(I.full(r),stack,r,body,next),rules,base,body)
+      walk(n,bounded(I.full(r),stack,r,body,next),rules,base,body,pool)
     case 1n+n Walk{Frame{Dom.Element{+tag,+attrs,xs} <> tail,+p,back,close,+to} <> rest,+r}:
-      +child = context(tag,attrs,p,rules)
-      hide = String.eq(tag,"#comment") || H.hidden(attrs) || H.skip(tag) || S.hidden(look(child))
+      +child_pair = context(tag,attrs,p,rules,pool)
+      +child = bound_value(child_pair)
+      updated = next_pool(child_pair)
+      +hide = String.eq(tag,"#comment") || H.hidden(attrs) || H.skip(tag) || S.hidden(look(child))
       +stack : List<&2,Frame> = Frame{tail,p,back,close,to} <> rest
       next = element(hide,tag,attrs,xs,stack,r,child,base,to)
-      walk(n,bounded(I.full(r),stack,r,body,next),rules,base,body)
+      # A hidden element has no row. Its display:none style must not be
+      # exported as a drawable entry or consume a slot.
+      walk(n,bounded(I.full(r),stack,r,body,next),rules,base,body,Bool.pick(P.Pool,hide,pool,updated))
 
-def records(+doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>) -> List<&2,String>:
-  root : Context = Context{S.initial(),[],"","",0,False{},1}
-  +html = context("html",Dom.attrs_of(doc),root,rules)
+def records(+doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>, pool: P.Pool) -> Batch:
+  root : Context = Context{S.initial(),[],"","","",0,False{},1}
+  +html = bound_value(context("html",Dom.attrs_of(doc),root,rules,P.Off{}))
   +node = Parse.body(doc)
-  +body = context("body",Dom.attrs_of(node),html,rules)
+  +body = bound_value(context("body",Dom.attrs_of(node),html,rules,P.Off{}))
   +start = S.show(S.inner(look(body)))
   +wrap = Bool.not(String.is_empty(options(body)))
   +own : I.Owner = I.Owner{start,True{}}
   +rows : I.Rows = I.Rows{own,[],False{},[],0,0}
   first = Bool.pick(I.Rows,wrap,I.start(rows,start,options(body)),rows)
   stack : List<&2,Frame> = [Frame{Dom.children_of(node),body,Some{own},wrap,I.Link{"",0}}]
-  +out = walk(65536n,Walk{stack,first},rules,base,start)
+  +out_pair = walk(65536n,Walk{stack,first},rules,base,start,pool)
+  +out = lines(out_pair)
+  updated = shared(out_pair)
   hidden = S.hidden(look(html)) || S.hidden(look(body)) || List.is_empty(&2,String,out)
-  Bool.pick(List<&2,String>,hidden,[],S.show(look(body)) <> out)
+  Batch{Bool.pick(List<&2,String>,hidden,[],S.show(look(body)) <> out),updated}
 
 def plain(xs: List<&2,String>) -> String:
   match xs:
@@ -176,7 +220,8 @@ def plain(xs: List<&2,String>) -> String:
     case css <> rest: "CSS\t" ++ String.join(css <> rest,"\n")
 
 def styled(doc: Dom.Node, base: Pic.Site, rules: List<&2,C.Rule>) -> String:
-  plain(records(doc,base,rules))
+  xs = lines(records(doc,base,rules,P.Off{}))
+  plain(xs)
 
 type Page is Data:
   Page{doc: Dom.Node, base: Pic.Site, plan: X.Plan}
@@ -204,39 +249,53 @@ def visible_rows(rows: List<&2,String>) -> List<&2,String>:
     case xs: xs
 
 def render_width(reuse: Bool, first: List<&2,String>, doc: Dom.Node, base: Pic.Site,
-  rules: List<&2,C.Rule>, w: U32) -> List<&2,String>:
+  rules: List<&2,C.Rule>, w: U32, pool: P.Pool) -> Batch:
   match reuse:
-    case True{}: first
-    case False{}: visible_rows(records(doc,base,C.active(rules,w)))
+    case True{}: Batch{first,pool}
+    case False{}:
+      +rows_pair = records(doc,base,C.active(rules,w),pool)
+      rows = lines(rows_pair)
+      after = shared(rows_pair)
+      Batch{visible_rows(rows),after}
 
 def versions(points: List<&2,U32>, +doc: Dom.Node, +base: Pic.Site, +rules: List<&2,C.Rule>,
-  +first: List<&2,String>, last: List<&2,String>) -> List<&2,String>:
+  +first: List<&2,String>, last: List<&2,String>, pool: P.Pool) -> Batch:
   match points:
-    case Nil{}: []
+    case Nil{}: Batch{[],pool}
     case +w <> tail:
-      +next = render_width(W.same(rules,0,w),first,doc,base,rules,w)
-      rows = Bool.pick(List<&2,String>,W.identical(next,last),[],W.encode(w,next,first))
-      List.append(&2,String,rows,versions(tail,doc,base,rules,first,next))
+      +reuse = W.same(rules,0,w)
+      +next_pair = render_width(reuse,first,doc,base,rules,w,pool)
+      +next = lines(next_pair)
+      updated = shared(next_pair)
+      rows = W.changed(W.identical(next,last),reuse,w,next,first)
+      +more_pair = versions(tail,doc,base,rules,first,next,updated)
+      more = lines(more_pair)
+      after = shared(more_pair)
+      Batch{List.append(&2,String,rows,more),after}
 
 def bounded_styles(ok: Bool, rows: List<&2,String>, doc: Dom.Node, base: Pic.Site, rules: List<&2,C.Rule>) -> String:
   match ok:
     case True{}: String.join("MQ" <> rows,"\n")
     case False{}: styled(doc,base,W.unconditional(rules))
 
-def pack(more: List<&2,String>, +initial: List<&2,String>, doc: Dom.Node, base: Pic.Site, rules: List<&2,C.Rule>) -> String:
-  match more:
-    case Nil{}: plain(initial)
-    case rest:
-      +rows = List.append(&2,String,W.encode(0,initial,[]),rest)
-      bounded_styles(W.fits(rows,127998),rows,doc,base,rules)
+def pack(more: List<&2,String>, initial: List<&2,String>, pool: P.Pool, doc: Dom.Node, base: Pic.Site, rules: List<&2,C.Rule>) -> String:
+  # When all widths agree, send the computed rows once. Walking the
+  # entire DOM again just to spell out their CSS wastes the saved work.
+  +rows = P.table(pool,List.append(&2,String,W.encode(0,initial,[]),more))
+  bounded_styles(W.fits(rows,127998),rows,doc,base,rules)
 
 def layouts(+doc: Dom.Node, +base: Pic.Site, plan: W.Plan) -> String:
   match plan:
     case W.Plan{Nil{},rs}: styled(doc,base,rs)
     case W.Plan{w <> rest,+rs}:
-      +initial = visible_rows(records(doc,base,C.active(rs,0)))
-      more = versions(w <> rest,doc,base,rs,initial,initial)
-      pack(more,initial,doc,base,rs)
+      +data_pair = records(doc,base,C.active(rs,0),P.Pool{0,[]})
+      data = lines(data_pair)
+      pool = shared(data_pair)
+      +initial = visible_rows(data)
+      +more_pair = versions(w <> rest,doc,base,rs,initial,initial,pool)
+      more = lines(more_pair)
+      after = shared(more_pair)
+      pack(more,initial,after,doc,base,rs)
 
 def resolve(adaptive: Bool, inline: Bool, +doc: Dom.Node, base: Pic.Site, rules: List<&2,C.Rule>) -> String:
   match adaptive inline:

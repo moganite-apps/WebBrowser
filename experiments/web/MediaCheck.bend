@@ -74,11 +74,46 @@ def checks(+cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
     Q.assert(U32.is_eq(L.count(I.layout(B.resized(narrow,cfg))),3),"restore desktop")
     IO.print("PASS hit regions, keyboard target and round trip")
 
+# More colors than the table can hold. Include inline spans and an
+# extra row in the middle interval, then return to the original tree.
+def shades(n: Nat) -> String:
+  match n:
+    case 0n: ""
+    case 1n++k:
+      +v = U32.show((52 - U32.from_nat(k) : U32))
+      "<p style='color:rgb(" ++ v ++ ",40,70)'>Line " ++ v ++ " <a href='/" ++ v ++ "'>More</a></p>" ++ shades(k)
+
+def many(css: String) -> String:
+  "<style>body,p{margin:0;line-height:12px;font-size:10px}.extra{display:none}" ++ css
+    ++ "</style><body><p class='extra'><a href='/extra'>Extra</a></p>" ++ shades(52n) ++ "</body>"
+
+def palette_case(+state: B.State, +fs: F.Fonts, +w: U32, +middle: Bool) -> IO(Unit):
+  +cfg : B.Config = B.Config{"",fs,w,700,2}
+  +actual = B.resized(state,cfg)
+  css = Bool.pick(String,middle,".extra{display:block}a{color:green}","")
+  ref = I.open(many(css),cfg)
+  +pw = (2 * w : U32)
+  image = draw(actual,fs,2,pw,1504)
+  control = draw(ref,fs,2,pw,1504)
+  do IO<Unit>:
+    Q.assert(U32.is_eq(L.count(I.layout(actual)),Bool.pick(U32,middle,53,52)),"palette link count")
+    Q.assert(U32.is_zero(Q.diff(11n,image,control,0,0,pw,1504)),"palette fallback " ++ U32.show(w))
+
+def palette(+cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
+  html = many("@media (400px <= width < 700px){.extra{display:block}a{color:green}}")
+  +s = I.open(html,cfg)
+  do IO<Unit>:
+    palette_case(s,fs,380,False{})
+    palette_case(s,fs,560,True{})
+    palette_case(s,fs,800,False{})
+    IO.print("PASS ordinary styles beyond 48 entries, inline links, hidden rows and restored pixels")
+
 def offline(+fs: F.Fonts) -> IO(Unit):
   do IO<Unit>:
     Rules.main()
     +cfg : B.Config = B.Config{"",fs,800,508,2}
     checks(cfg,fs)
+    palette(cfg,fs)
     +s : B.State <- IO.pure(B.State,I.open(atlas(),cfg))
     compare(s,fs,800,540,2)
     compare(s,fs,720,560,1)

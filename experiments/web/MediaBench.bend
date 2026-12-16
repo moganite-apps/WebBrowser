@@ -1,6 +1,9 @@
 # A standalone static control describes exactly the
 # same 72 links at 800 CSS px as the responsive stylesheet.
 import Base
+import ../navigation/Pages.bend as D
+import ../navigation/History.bend as History
+import ../redraw/Review.bend as R
 import ./GridBench.bend as Grid
 import ../navigation/Layout.bend as L
 import ./Browser.bend as B
@@ -117,8 +120,51 @@ def resize_test(kind: String, mode: String, +fs: F.Fonts) -> IO(Unit):
         IO.print("load " ++ U32.show(M.elapsed(ready,start)) ++ " paint " ++ U32.show(M.elapsed(end,ready)))
         resize_run(count,0,s,fs)
 
+# For a saved pair of replies, compare the same page through each
+# breakpoint, including link destinations and boxes below the fold.
+def same_links(a: List<&2,L.Box>, b: List<&2,L.Box>) -> Bool:
+  match a b:
+    case Nil{} Nil{}: True{}
+    case L.Box{i,to,y,w,x,h} <> xs L.Box{j,url,v,u,t,k} <> ys:
+      U32.is_eq(i,j) && D.same(to,url) && U32.is_eq(y,v) && F32.is_eq(w,u)
+        && U32.is_eq(x,t) && U32.is_eq(h,k) && same_links(xs,ys)
+    case _ _: False{}
+
+def saved(path: String, +cfg: B.Config) -> IO(B.State):
+  do IO<B.State>:
+    f : File <- IO.try(File,File.open(path,"r"))
+    pair : File & Result<&1,&1,U32 & String,String> <- File.read(f,524288)
+    s : String <- R.close(pair)
+    reply : C.Reply = C.decode(String.lines(String.trim(s)))
+    +p : B.State <- IO.pure(B.State,B.land(reply,T.page(B.initial(cfg)),History.visit(History.start(),D.Web{"https://news.ycombinator.com/"}),cfg,False{}))
+    Q.assert((L.count(I.layout(p)) > 0 : U32),"no links in saved document")
+    return p
+
+def compare_saved(ws: List<&2,U32>, +a: B.State, +b: B.State, +fs: F.Fonts) -> IO(Unit):
+  match ws:
+    case Nil{}: IO.print("PASS all saved widths, pixels, links and hit boxes")
+    case +w <> rest:
+      +old = reflow(a,fs,w)
+      +new = reflow(b,fs,w)
+      +left = I.layout(old)
+      +right = I.layout(new)
+      x = T.pixels(paint(old,fs,w))
+      y = T.pixels(paint(new,fs,w))
+      do IO<Unit>:
+        Q.assert(U32.is_eq(L.count(left),L.count(right)) && same_links(L.links(left),L.links(right)),"link change " ++ U32.show(w))
+        Q.assert(U32.is_zero(Q.diff(11n,x,y,0,0,(w * 2 : U32),1120)),"saved pixels " ++ U32.show(w))
+        IO.print("width " ++ U32.show(w) ++ " links " ++ U32.show(L.count(right)))
+        compare_saved(rest,old,new,fs)
+
 def run(args: List<String>) -> IO(Unit):
   match args:
+    case _ <> "compare" <> first <> second <> Nil{}:
+      do IO<Unit>:
+        +fs : F.Fonts <- F.prepared("build/reader/")
+        +cfg : B.Config = B.Config{"",fs,800,508,2}
+        a : B.State <- saved(first,cfg)
+        b : B.State <- saved(second,cfg)
+        compare_saved([800,299,300,380,560,750,751,800],a,b,fs)
     case _ <> "resize" <> kind <> mode <> Nil{}:
       do IO<Unit>:
         fs : F.Fonts <- F.prepared("build/reader/")

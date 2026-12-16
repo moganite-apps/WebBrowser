@@ -1,5 +1,8 @@
 # CSS-only checks. No IO outside the test runner.
 import Base
+import ../reader/Article.bend as Article
+import ./Style.bend as S
+import ../navigation/Pages.bend as D
 import ./Media.bend as M
 import ./Widths.bend as W
 import ./Cascade.bend as C
@@ -68,6 +71,15 @@ def external() -> IO(Unit):
     Q.assert(bad(response("W\t0\toops\n=")) && bad(response("W\t3\toops")),"invalid profile")
     IO.print("PASS media limits, nested rules, source order and linked conditions")
 
+def single(reply: B.Reply) -> String:
+  match reply:
+    case B.Loaded{url,B.Styled{body,B.Block{s,D.TextBlock{Article.Block{role,text}}} <> Nil{}}}:
+      S.show(body) ++ "\t" ++ S.show(s) ++ "\t" ++ text
+    case _: ""
+
+def decoded(raw: String) -> String:
+  single(B.decode(String.lines("OK\thttps://site.test/\n" ++ raw)))
+
 def only_base(p: W.Plan) -> Bool:
   W.Plan{points,kept} = p
   Nat.is_eq(List.length(&2,U32,points),4n) && Bool.not(W.conditional(kept))
@@ -78,7 +90,7 @@ def limits() -> IO(Unit):
   +u : U.Abs = U.Abs{"https","site.test",443,"/"}
   +body : String = "<body><p>One</p></body>"
   +css : String = "p{color:red}"
-  fixed = H.read(u,"<style>" ++ css ++ "</style>" ++ body)
+  +fixed = H.read(u,"<style>" ++ css ++ "</style>" ++ body)
   extra : String = "@media(width>100px){p{color:red}}@media(width<300px){.missing{color:blue}}"
   ignored = H.read(u,"<style>" ++ css ++ extra ++ "</style>" ++ body)
   rules = C.unsorted(css ++ "@media (400px <= width <= 750px){p{color:blue}}")
@@ -86,8 +98,39 @@ def limits() -> IO(Unit):
   do IO<Unit>:
     Q.assert(only_base(plan),"no partial range")
     Q.assert(W.fits(["abc","de"],7) && Bool.not(W.fits(["abc","de"],6)),"response size includes separators")
-    Q.assert(String.eq(fixed,ignored),"equivalent widths collapse")
+    Q.assert(Bool.not(String.is_empty(decoded(fixed))) && String.eq(decoded(fixed),decoded(ignored)),"equivalent widths collapse")
     IO.print("PASS interval budget, payload boundary and equivalent styles")
+
+def first_link(v: B.Variant) -> String:
+  match v:
+    case B.Variant{lo,s,B.Block{st,D.Anchor{D.Web{url},label}} <> rest}: url
+    case _: ""
+
+def url_at(reply: B.Reply, w: U32) -> String:
+  match reply:
+    case B.Loaded{url,B.Adaptive{v,vs}}: first_link(B.choose(vs,v,w))
+    case _: ""
+
+def sharing() -> IO(Unit):
+  +s = S.show(S.initial())
+  +header = "D\t" ++ s ++ "\nW\t0\t" ++ s ++ "\n"
+  +a : String = "@0\tA\thttps://site.test/a\tSame"
+  +b : String = "@0\tA\thttps://site.test/b\tSame"
+  +base = header ++ a ++ "\n" ++ b ++ "\nW\t400\t" ++ s ++ "\n"
+  +reply = response(base ++ ">\nR\t700")
+  left = response(header ++ b ++ "\nW\t1\t" ++ s ++ "\n" ++ a ++ "\n<")
+  do IO<Unit>:
+    Q.assert(String.eq(String.join(W.delta([a,b],[b],""),"|"),a ++ "|<")
+      && String.eq(String.join(W.delta([b],[a,b],""),"|"),">"),"same label, distinct targets")
+    Q.assert(String.eq(url_at(reply,399),"https://site.test/a") && String.eq(url_at(reply,400),"https://site.test/b")
+      && String.eq(url_at(reply,700),"https://site.test/a") && String.eq(url_at(left,1),"https://site.test/a"),"target after shift or restore")
+    Q.assert(bad(response(header ++ "<")) && bad(response(header ++ ">")) && bad(response(base ++ "=\n>"))
+      && bad(response(header ++ "@1\tP\tUnbound")) && bad(response("R\t0")),"unbound row, style or profile")
+    Q.assert(bad(response(base ++ "=\nR\t400")) && bad(response(base ++ "=\nR\t500\n="))
+      && bad(response("D\tbad\nW\t0\t" ++ s ++ "\n" ++ a)),"invalid definitions and aliases")
+    Q.assert(String.eq(url_at(response("W\t0\t" ++ s ++ "\n" ++ s ++ "\tA\thttps://site.test/a\tA"
+      ++ "\nW\t1\t" ++ s ++ "\n="),1),"https://site.test/a"),"previous width format")
+    IO.print("PASS shared styles, shifted links, complete profile reuse and invalid references")
 
 def main() -> IO(Unit):
   do IO<Unit>:
@@ -95,4 +138,5 @@ def main() -> IO(Unit):
     bounds()
     cascade()
     limits()
+    sharing()
     external()

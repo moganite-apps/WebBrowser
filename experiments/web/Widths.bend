@@ -60,14 +60,27 @@ def plan(rs: List<&2,C.Rule>, +ns: List<&2,C.Node>, +points: List<&2,U32>, acc: 
         Bool.pick(List<&2,C.Rule>,ok,C.Rule{p <> ps,k,d,ranges} <> out,out))
     case other <> tail: plan(tail,ns,points,acc)
 
-# Row references always point to the original profile. Changes in shape
-# (hidden links or grouping) automatically fall back to literal records.
-def delta(xs: List<&2,String>, base: List<&2,String>) -> List<&2,String>:
+# Only the corresponding row or an immediate neighbor of the first
+# profile may be reused. An inserted or hidden row need not invalidate
+# every later match. Always compare the full record including link IDs.
+def neighbor(left: String, +value: String, right: List<&2,String>) -> String:
+  match right:
+    case next <> rest:
+      fallback = Bool.pick(String,String.eq(value,next),">",value)
+      Bool.pick(String,String.eq(value,left),"<",fallback)
+    case Nil{}: Bool.pick(String,String.eq(value,left),"<",value)
+
+def reference(same: Bool, left: String, value: String, right: List<&2,String>) -> String:
+  match same:
+    case True{}: "="
+    case False{}: neighbor(left,value,right)
+
+def delta(xs: List<&2,String>, base: List<&2,String>, left: String) -> List<&2,String>:
   match xs base:
     case Nil{} _: []
-    case rows Nil{}: rows
-    case +x <> tail old <> more:
-      Bool.pick(String,String.eq(x,old),"=",x) <> delta(tail,more)
+    case x <> rest Nil{}: neighbor(left,x,[]) <> rest
+    case +x <> tail +old <> +more:
+      reference(String.eq(x,old),left,x,more) <> delta(tail,more,old)
 
 def same(rs: List<&2,C.Rule>, +a: U32, +b: U32) -> Bool:
   match rs:
@@ -86,8 +99,14 @@ def identical(xs: List<&2,String>, ys: List<&2,String>) -> Bool:
 
 def encode(w: U32, rows: List<&2,String>, base: List<&2,String>) -> List<&2,String>:
   match rows:
-    case css <> rest: ("W\t" ++ U32.show(w) ++ "\t" ++ css) <> delta(rest,List.drop(&2,String,base,1n))
+    case css <> rest: ("W\t" ++ U32.show(w) ++ "\t" ++ css) <> delta(rest,List.drop(&2,String,base,1n),"")
     case _: []
+
+def changed(identical: Bool, reuse: Bool, w: U32, rows: List<&2,String>, first: List<&2,String>) -> List<&2,String>:
+  match identical reuse:
+    case True{} _: []
+    case False{} True{}: ["R\t" ++ U32.show(w)]
+    case False{} False{}: encode(w,rows,first)
 
 def fits(xs: List<&2,String>, +room: U32) -> Bool:
   match xs:

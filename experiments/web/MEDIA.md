@@ -1,5 +1,7 @@
 # CSS width media queries
 
+For the 0.14.1 follow-up see [shared styles, shifted rows and repeated layouts](SHARING.md). The implementation notes and measurements below describe 0.14.0.
+
 [Page fidelity](../../vision.txt) on macOS, 0.14.0. The same guide has three columns at 720 CSS pixels and above, two at 481–719, and one up to 480. These are breakpoints in the [test page](MediaCheck.bend). Each site supplies its own rules.
 
 ## Behavior and limits

@@ -1,4 +1,5 @@
 import Base
+import ./StylePool.bend as P
 import bend-kit-url@0.4.1.0/url.bend as U
 import ./Style.bend as S
 import ./FlexStyle.bend as X
@@ -133,37 +134,37 @@ def span(key: U32, gap: Bool, b: Maybe<&2,Block>) -> Maybe<&2,Span>:
     case Some{Picture{s,src,w,h,u,alt}}: Some{Run{s,gap,key,u,alt,src,w,h}}
     case _: None{}
 
-def fragment(fields: List<&2,String>) -> Maybe<&2,Span>:
+def fragment(fields: List<&2,String>, styles: List<&2,S.Style>) -> Maybe<&2,Span>:
   match fields:
     case "B" <> Nil{}: Some{Break{}}
     case k <> gap <> css <> parts:
       +id = S.number(k)
       +space = S.number(gap)
-      item = span(id,U32.is_eq(space,1),entry(S.read(css),parts))
+      item = span(id,U32.is_eq(space,1),entry(P.read(styles,css),parts))
       Bool.pick(Maybe<&2,Span>,((id <= 250) && (space <= 1) : U32),item,None{})
     case _: None{}
 
-def paragraph(fuel: Nat, s: S.Style, xs: List<&2,String>, part: Maybe<&2,Span>, out: List<&2,Span>) -> Maybe<&2,Block>:
+def paragraph(fuel: Nat, s: S.Style, xs: List<&2,String>, part: Maybe<&2,Span>, out: List<&2,Span>, +styles: List<&2,S.Style>) -> Maybe<&2,Block>:
   match fuel xs part:
     case 1n+n x <> rest Some{r}:
-      paragraph(n,s,rest,fragment(String.split(x,Chr{31})),r <> out)
+      paragraph(n,s,rest,fragment(String.split(x,Chr{31}),styles),r <> out,styles)
     case _ Nil{} Some{r}: Some{Paragraph{s,List.reverse(&2,Span,r <> out)}}
     case _ _ _: None{}
 
-def rich(css: String, parts: List<&2,String>, style: Maybe<&2,S.Style>) -> Token:
+def rich(css: String, parts: List<&2,String>, style: Maybe<&2,S.Style>, +styles: List<&2,S.Style>) -> Token:
   match parts style:
-    case x <> rest Some{s}: leaf(css,paragraph(240n,s,rest,fragment(String.split(x,Chr{31})),[]))
+    case x <> rest Some{s}: leaf(css,paragraph(240n,s,rest,fragment(String.split(x,Chr{31}),styles),[],styles))
     case _ _: Invalid{}
 
-def record(kind: String, css: String, rest: List<&2,String>, style: Maybe<&2,S.Style>) -> Token:
+def record(kind: String, css: String, rest: List<&2,String>, style: Maybe<&2,S.Style>, styles: List<&2,S.Style>) -> Token:
   match kind rest:
     case "F" opts <> Nil{}: start(style,X.parse(opts))
-    case "J" parts: rich(css,parts,style)
+    case "J" parts: rich(css,parts,style,styles)
     case k xs: leaf(css,entry(style,k <> xs))
 
 def token(fields: List<&2,String>, old: String, previous: S.Style) -> Token:
   match fields:
-    case +css <> kind <> rest: record(kind,css,rest,unpack(String.eq(css,old),css,previous))
+    case +css <> kind <> rest: record(kind,css,rest,unpack(String.eq(css,old),css,previous),[])
     case "E" <> Nil{}: End{}
     case _: Invalid{}
 
@@ -197,9 +198,9 @@ def sheet(s: Maybe<&2,S.Style>, lines: List<&2,String>, url: String) -> Reply:
       styled(1024n,stream(Raw{x <> rest},S.show(body),body),[],url,body,[])
     case _ _: Problem{"Estilo de página incompleto."}
 
-# Only responsive documents carry more than one layout input. An "="
-# reuses the corresponding checked token of the first width, including
-# text, targets and image metadata. Never interpret arbitrary row offsets.
+# Each reference reads one previously validated token from the first
+# profile, at the same position or one row on either side. A reference
+# beyond the source is invalid. No offsets or recursive expansion.
 type Slice is Data:
   Slice{lines: List<&2,String>, rest: List<&2,String>}
 
@@ -208,19 +209,30 @@ def cut(xs: List<&2,String>, rev: List<&2,String>) -> Slice:
     case Nil{}: Slice{List.reverse(&2,String,rev),[]}
     case SCon{'W',SCon{'\t',t}} <> rest:
       Slice{List.reverse(&2,String,rev),SCon{'W',SCon{'\t',t}} <> rest}
+    case SCon{'R',SCon{'\t',t}} <> rest:
+      Slice{List.reverse(&2,String,rev),SCon{'R',SCon{'\t',t}} <> rest}
     case x <> rest: cut(rest,x <> rev)
 
-def reuse(s: String, prior: List<&2,Token>, css: String, prev: S.Style) -> Token:
+def literal(fields: List<&2,String>, +styles: List<&2,S.Style>) -> Token:
+  match fields:
+    case +css <> kind <> rest: record(kind,css,rest,P.read(styles,css),styles)
+    case "E" <> Nil{}: End{}
+    case _: Invalid{}
+
+def reuse(s: String, prior: List<&2,Token>, left: Token, styles: List<&2,S.Style>) -> Token:
   match s prior:
     case "=" t <> rest: t
-    case row _: token(String.split(row,'\t'),css,prev)
+    case "<" _: left
+    case ">" x <> t <> rest: t
+    case row _: literal(String.split(row,'\t'),styles)
 
-def tokens(xs: List<&2,String>, prior: List<&2,Token>) -> List<&2,Token>:
+def tokens(xs: List<&2,String>, prior: List<&2,Token>, left: Token, +styles: List<&2,S.Style>) -> List<&2,Token>:
   match xs prior:
     case Nil{} _: []
-    case s <> rest +old:
-      +t = reuse(s,old,"",S.initial())
-      t <> tokens(rest,List.drop(&2,Token,old,1n))
+    case s <> rest +old <> +tail:
+      reuse(s,old <> tail,left,styles) <> tokens(rest,tail,old,styles)
+    case s <> rest Nil{}:
+      reuse(s,[],left,styles) <> tokens(rest,[],Invalid{},styles)
 
 type Versions is Data:
   Versions{base: List<&2,Token>, last: U32, variants: List<&2,Variant>}
@@ -246,13 +258,29 @@ def variant(ok: Bool, +ts: List<&2,Token>, style: Maybe<&2,S.Style>, w: U32, pre
       push(result,ts,w,prev)
     case _ _: Broken{}
 
-def decode_width(fields: List<&2,String>, xs: List<&2,String>, previous: Versions) -> Versions:
-  match fields previous:
-    case "W" <> key <> css <> Nil{} Versions{+base,+last,+variants}:
+def choose(rest: List<&2,Variant>, v: Variant, +w: U32) -> Variant:
+  match rest v:
+    case Nil{} item: item
+    case next <> tail Variant{+lo,s,xs}:
+      Bool.pick(Variant,(w >= lo : U32),Variant{lo,s,xs},choose(tail,next,w))
+
+# Returning to the initial rule set shares the entire decoded tree.
+def restore(ok: Bool, +w: U32, v: Variant, previous: Versions) -> Versions:
+  match ok v previous:
+    case True{} Variant{lo,s,blocks} Versions{base,last,vs}:
+      Versions{base,w,Variant{w,s,blocks} <> vs}
+    case _ _ _: Broken{}
+
+def decode_width(fields: List<&2,String>, xs: List<&2,String>, previous: Versions, styles: List<&2,S.Style>) -> Versions:
+  match fields xs previous:
+    case "R" <> key <> Nil{} Nil{} Versions{base,+last,+v <> +vs}:
       +w = S.number(key)
-      ts = tokens(xs,base)
+      restore(valid_width(v <> vs,last,w),w,choose(vs,v,0),Versions{base,last,v <> vs})
+    case "W" <> key <> css <> Nil{} rows Versions{+base,+last,+variants}:
+      +w = S.number(key)
+      ts = tokens(rows,base,Invalid{},styles)
       variant(valid_width(variants,last,w),ts,S.read(css),w,Versions{base,last,variants})
-    case _ _: Broken{}
+    case _ _ _: Broken{}
 
 def lines_of(s: Slice) -> List<&2,String>:
   Slice{xs,rest} = s
@@ -262,24 +290,29 @@ def more_of(s: Slice) -> List<&2,String>:
   Slice{xs,rest} = s
   rest
 
-def widths(fuel: Nat, lines: List<&2,String>, acc: Versions, url: String) -> Reply:
+def widths(fuel: Nat, lines: List<&2,String>, acc: Versions, url: String, +styles: List<&2,S.Style>) -> Reply:
   match fuel lines acc:
+    # If every width collapsed, retain the ordinary single document.
+    case _ Nil{} Versions{base,last,Variant{lo,s,blocks} <> Nil{}}: Loaded{url,Styled{s,blocks}}
     case _ Nil{} Versions{base,last,v <> rest}: Loaded{url,Adaptive{v,rest}}
     case 1n+n heading <> tail Versions{base,last,vs}:
       +part = cut(tail,[])
-      next = decode_width(String.split(heading,'\t'),lines_of(part),Versions{base,last,vs})
-      widths(n,more_of(part),next,url)
+      next = decode_width(String.split(heading,'\t'),lines_of(part),Versions{base,last,vs},styles)
+      widths(n,more_of(part),next,url,styles)
     case _ _ _: Problem{"Estilos responsivos inválidos."}
 
-def choose(rest: List<&2,Variant>, v: Variant, +w: U32) -> Variant:
-  match rest v:
-    case Nil{} item: item
-    case next <> tail Variant{+lo,s,xs}:
-      Bool.pick(Variant,(w >= lo : U32),Variant{lo,s,xs},choose(tail,next,w))
+def dictionary(fuel: Nat, xs: List<&2,String>, styles: List<&2,S.Style>, url: String, valid: Bool) -> Reply:
+  match fuel xs valid:
+    case _ _ False{}: Problem{"Estilo compartilhado inválido."}
+    case 1n+n SCon{'D',SCon{'\t',css}} <> tail True{}:
+      +entry = S.read(css)
+      value = Maybe.default(&2,S.Style,entry,S.initial())
+      dictionary(n,tail,value <> styles,url,Maybe.is_some(&2,S.Style,entry))
+    case _ rows True{}: widths(6n,rows,Versions{[],0,[]},url,List.reverse(&2,S.Style,styles))
 
 def document(fields: List<&2,String>, lines: List<&2,String>, url: String) -> Reply:
   match fields:
-    case "MQ" <> Nil{}: widths(6n,lines,Versions{[],0,[]},url)
+    case "MQ" <> Nil{}: dictionary(U32.to_nat(P.capacity()),lines,[],url,True{})
     case "CSS" <> css <> Nil{}: sheet(S.read(css),lines,url)
     case xs: rows(lines,item(xs),url,[])
 
