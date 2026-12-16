@@ -43,11 +43,24 @@ def same_update(a: B.Update, b: B.Update) -> Bool:
     case _ B.Applied{}: False{}
     case _ _: True{}
 
-def same(s: B.State, t: B.State) -> Bool:
-  B.State{B.Page{a,i,l,r,u},x,c} = s
-  B.State{B.Page{b,j,k,z,v},y,d} = t
-  W.same(a,b) && same_mode(x,y) && same_update(u,v)
+def same_page(p: B.Page, q: B.Page) -> Bool:
+  B.Page{a,i,l,r,u} = p
+  B.Page{b,j,k,z,v} = q
+  W.same(a,b) && same_update(u,v)
     && U32.is_eq(G.version(Layout.gallery(i)),G.version(Layout.gallery(j)))
+
+def same(s: B.State, t: B.State) -> Bool:
+  B.State{p,x,c} = s
+  B.State{q,y,d} = t
+  same_page(p,q) && same_mode(x,y)
+
+# The caller checks geometry. A change in focus or in the error banner
+# below the toolbar must still repaint the page.
+def same_body(a: B.State, b: B.State) -> Bool:
+  match a b:
+    case B.State{p,B.Editing{x,e},c} B.State{q,B.Editing{y,f},d}:
+      String.eq(e,f) && same_page(p,q)
+    case _ _: False{}
 
 def message(m: B.Mode) -> String:
   match m:
@@ -99,7 +112,7 @@ def field_text(m: B.Mode, value: String, left: String) -> String:
     case _:
       value
 
-def bar(+model: C.Model, +mode: B.Mode, +value: String, +fs: F.Fonts, +width: U32, +u: F32, tail: D.Prims) -> D.Prims:
+def address(+mode: B.Mode, +value: String, +fs: F.Fonts, +width: U32, +u: F32, tail: D.Prims) -> D.Prims:
   F.Fonts{Font.Face{asc,desc,+gs},bold} = fs
   +w = U32.to_f32(width)
   +room = (w / u - 192.0 : F32)
@@ -119,8 +132,11 @@ def bar(+model: C.Model, +mode: B.Mode, +value: String, +fs: F.Fonts, +width: U3
   +base = Bool.pick(D.Prims,sel,mark,box)
   cursor = T.box((177.0 + size : F32),16.0,1.5,20.0,0.6,green,u,base)
   icon = T.icon(4,148.0,u,K.K.dim(False{}),Bool.pick(D.Prims,focus && Bool.not(sel),cursor,base))
-  text = Text.Text.run(label,gs,(14.0 * u : F32),(179.0 * u : F32),(31.0 * u : F32),0.08,0.13,0.15,
+  Text.Text.run(label,gs,(14.0 * u : F32),(179.0 * u : F32),(31.0 * u : F32),0.08,0.13,0.15,
     Bool.pick(F32,empty,0.58,1.0),(w - 22.0 * u : F32),(9.0 * u : F32),icon)
+
+def bar(+model: C.Model, mode: B.Mode, value: String, fs: F.Fonts, width: U32, +u: F32, tail: D.Prims) -> D.Prims:
+  text = address(mode,value,fs,width,u,tail)
   T.button(1,10.0,model,u,T.button(2,50.0,model,u,T.button(3,90.0,model,u,text)))
 
 def visible(xs: List<&2,L.Box>, +lo: U32, +hi: U32) -> List<&2,L.Box>:
@@ -225,3 +241,14 @@ def redraw(keep: Bool, old: Image, +s: B.State, fs: F.Fonts, +u: U32, +w: U32, +
       img = raster(U32.is_eq(u,2),depth,ps,w,h)
       +k : Nat = 6n+depth
       Frame{seam(k,Blit.quadrants(old),Blit.quadrants(overlay(s,img,u,w,h)),(L.bar() * u : U32),U32.shln(1,k)),runs}
+
+# The edit text, selection and caret stay inside this band. Both scale
+# factors round the last affected 16 px tile up to y = 48 pt.
+def field(old: Image, +s: B.State, fs: F.Fonts, +u: U32, +w: U32, h: U32, runs: List<&2,R.Run>) -> Frame:
+  B.State{p,mode,c} = s
+  +depth = R.depth(w,h)
+  ps = address(mode,Events.value(s),fs,w,U32.to_f32(u),D.PNil{})
+  +bottom = (44 * u : U32)
+  bins = cells(U32.is_eq(u,2),depth,ps,w,bottom)
+  img = D.Frame.node(depth,bins,True{},old,0,0,(168 * u : U32),(8 * u : U32),w,bottom,0,0,0,0,0,0,0,0)
+  Frame{img,runs}

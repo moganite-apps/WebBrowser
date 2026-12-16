@@ -1,0 +1,69 @@
+# Compare every visible pixel of address edits against whole-page redraws.
+import Base
+import ./Browser.bend as B
+import ./BrowseCheck.bend as Test
+import ./Events.bend as E
+import ./View.bend as V
+import ./ImageCheck.bend as I
+import ./Field.bend as Field
+import ../reader/Flow.bend as F
+import ../reader/Paint.bend as R
+import ../redraw/Check.bend as Q
+
+def edit(s: B.State, text: String, error: String) -> B.State:
+  B.State{Test.page(s),B.Editing{Field.select(text),error},False{}}
+
+def compare(+a: B.State, +b: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32) -> IO(Unit):
+  +old = Test.pixels(V.draw(a,fs,u,w,h,False{},[]))
+  +got = Test.pixels(V.field(old,b,fs,u,w,h,[]))
+  +ref = Test.pixels(V.draw(b,fs,u,w,h,True{},[]))
+  do IO<Unit>:
+    Q.assert(V.same_body(a,b) && Bool.not(V.same(a,b)),"expected an address-only change")
+    Q.assert(U32.is_zero(Q.diff(6n+R.depth(w,h),ref,got,0,0,w,h)),"edit differs from full redraw")
+
+def long(n: Nat) -> String:
+  match n:
+    case 0n: ""
+    case 1n+m: "www.example.net/" ++ long(m)
+
+def photos(+cfg: B.Config, +fs: F.Fonts, +u: U32, +w: U32, +h: U32) -> IO(Unit):
+  +page = I.open(I.sample(),cfg)
+  +loaded = I.inject(page,I.ready(I.slots(page)))
+  +url : String = "https://httpbin.org/"
+  do IO<Unit>:
+    Q.assert(Bool.not(V.same_body(page,edit(loaded,url,"")) || V.same_body(edit(loaded,url,""),edit(page,url,""))),"stale image or focus")
+    moved : B.State <- B.control(Test.page(loaded),Scroll{240.0,300.0,0.0,(0.0 - 48.0 : F32)},cfg,False{})
+    +sel : B.State <- IO.pure(B.State,edit(loaded,url,""))
+    Q.assert(Bool.not(V.same_body(sel,edit(moved,url,""))),"stale scroll position")
+    compare(sel,E.type_text("b",sel),fs,u,w,h)
+    compare(sel,E.type_text("áéíç",sel),fs,u,w,h)
+
+def home(+cfg: B.Config, +fs: F.Fonts, +u: U32, +w: U32, +h: U32) -> IO(Unit):
+  +s = B.initial(cfg)
+  +error = edit(s,"invalid","Invalid address")
+  do IO<Unit>:
+    Q.assert(Bool.not(V.same_body(error,E.type_text("a",error))),"stale error banner")
+    +a : B.State <- IO.pure(B.State,E.type_text("a",s))
+    compare(s,a,fs,u,w,h)
+    compare(a,s,fs,u,w,h)
+    +paste : B.State <- IO.pure(B.State,E.type_text(long(17n),s))
+    compare(a,paste,fs,u,w,h)
+    left : B.State <- E.event(Key{63234,True{}},paste,cfg)
+    compare(paste,left,fs,u,w,h)
+
+def run(+fs: F.Fonts, +u: U32, +width: U32, +height: U32) -> IO(Unit):
+  +cfg : B.Config = B.Config{"build/web/Rede",fs,width,(height - 52 : U32),u}
+  +w = (width * u : U32)
+  +h = (height * u : U32)
+  do IO<Unit>:
+    home(cfg,fs,u,w,h)
+    photos(cfg,fs,u,w,h)
+
+def main() -> IO(Unit):
+  do IO<Unit>:
+    +fs : F.Fonts <- F.prepared("build/reader/")
+    run(fs,1,800,560)
+    run(fs,2,800,560)
+    run(fs,1,381,297)
+    run(fs,2,381,297)
+    IO.print("PASS edits at 1x and 2x, narrow windows, selection, long paste, caret and invalidation")

@@ -1,5 +1,7 @@
 # Opening and scrolling on macOS
 
+The [first address edit follow-up](KEYS.md) measures the 0.7 change and repeats the opening and scrolling checks.
+
 ## Results for 0.6
 
 The browser now draws pixels on the CPU using Bend's parallel frame renderer and reuses the unchanged toolbar during scrolling. Metal still presents the native window. The [JPEG optimization](JPEG.md) stays enabled. The original 405 ms pause did not recur in the final trials. A rare pause is still possible.
