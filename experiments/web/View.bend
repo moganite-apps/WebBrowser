@@ -201,11 +201,53 @@ def cells(fast: Bool, k: Nat, ps: D.Prims, w: U32, h: U32) -> D.Cells:
 def pixels(k: Nat, bins: D.Cells) -> Image:
   D.Frame.node(k,bins,True{},Pix{0},0,0,0,0,65536,65536,0,0,0,0,0,0,0,0)
 
+def join(a: Image, b: Image, c: Image, d: Image) -> Image:
+  match a b c d:
+    case Pix{p} Pix{q} Pix{r} Pix{s}: D.Quad.end(p,q,r,s)
+    case nw ne sw se: Qua{nw,ne,sw,se}
+
+# A single square-cornered box can cross the tile horizontally. When
+# every pixel centre is at least half a pixel inside its left and right
+# edges, coverage depends only on y. Use Draw's own 2 x 2 samples for
+# blending and repeat them across each row, including fractional edges.
+def band_rows(n: Nat, +f: D.Filt, +x: U32, +y: U32) -> Image:
+  match n:
+    case 0n:
+      D.Filt{k,r,g,b,dr,dg,db,ps} = f
+      D.Tile.b2(ps,x,y,r,g,b,dr,dg,db)
+    case 1n++m:
+      +top = band_rows(m,f,x,y)
+      +bottom = band_rows(m,f,x,(y + U32.shln(2,m) : U32))
+      join(top,top,bottom,bottom)
+
+def horizontal(f: D.Filt, x: U32) -> Bool:
+  match f:
+    case D.Filt{1,r,g,b,dr,dg,db,D.PBox{left,y,w,h,radius,red,green,blue,a,D.PNil{}}}:
+      +half = (w * 0.5 : F32)
+      +mid = (left + half : F32)
+      +start = U32.to_f32(x)
+      F32.is_eq(radius,0.0) && ((mid - (start + 0.5) - half <= 0.0 - 0.5)
+        && (start + 15.5 - mid - half <= 0.0 - 0.5) : F32)
+    case _: False{}
+
+def filtered(wide: Bool, f: D.Filt, x: U32, y: U32) -> Image:
+  match wide:
+    case True{}: band_rows(3n,f,x,y)
+    case False{}: D.Tile.fate(f,x,y)
+
+# Same primitive filter as Draw.Tile.go, once per 16 px tile.
+def tile(ps: D.Prims, +x: U32, +y: U32) -> Image:
+  +l = U32.to_f32(x)
+  +t = U32.to_f32(y)
+  +f = D.Prims.pick(ps,False{},False{},l,t,(l + 16.0 : F32),(t + 16.0 : F32),
+    (x + 1024 : U32),(y + 1024 : U32),0,0.0,0.0,0.0,0.0,0.0,0.0,D.PNil{})
+  filtered(horizontal(f,x),f,x,y)
+
 # A worker paints the sixteen tiles of one cell in order. Independent
 # cells can still run in parallel.
 def cell(+n: Nat, +ps: D.Prims, +x: U32, +y: U32) -> Image:
   match n:
-    case 0n: D.Tile.go(ps,x,y,Pix{0})
+    case 0n: tile(ps,x,y)
     case 1n+m:
       +step = U32.shln(16,m)
       +r = (x + step : U32)
@@ -389,11 +431,6 @@ def hit(x: U32, y: U32, side: U32, +u: U32, left: U32, right: U32) -> Bool:
 # Tile.go already merges the four pixels of a solid 2 x 2 square.
 # Also fold solid 4, 8 and 16 px squares in the freshly painted tile.
 # A flat leaf is exact only when all four children have the same colour.
-def join(a: Image, b: Image, c: Image, d: Image) -> Image:
-  match a b c d:
-    case Pix{p} Pix{q} Pix{r} Pix{s}: D.Quad.end(p,q,r,s)
-    case nw ne sw se: Qua{nw,ne,sw,se}
-
 def fold(n: Nat, tile: Image) -> Image:
   match n tile:
     case 1n++m Qua{a,b,c,d}:

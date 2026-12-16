@@ -89,9 +89,37 @@ def cuts(n: Nat, +src: Image) -> Bool:
       tile = S.reuse(3n,False{},S.Band{src,16,d,0,8},0,0,8)
       U32.is_zero(Q.diff(3n,tile,pattern(3n,0,d),0,0,8,8)) && cuts(m,src)
 
+# Compare all 256 pixels with the unmodified rasterizer. Sweep the top
+# and bottom cuts, including subpixel coverage and a vertical gradient.
+def same_tile(+ps: D.Prims) -> Bool:
+  U32.is_zero(Q.diff(4n,V.tile(ps,32,96),D.Tile.go(ps,32,96,Pix{0}),0,0,16,16))
+
+def bands(n: Nat, +bg: D.Prims) -> Bool:
+  match n:
+    case 0n: True{}
+    case 1n++m:
+      +y = (96.0 + U32.to_f32(U32.from_nat(m)) * 0.25 : F32)
+      same_tile(D.PBox{16.0,y,80.0,48.0,0.0,0.92,0.94,0.95,1.0,bg})
+        && same_tile(D.PBox{32.0,80.0,16.0,(y - 80.0 : F32),0.0,0.0,0.7,0.3,0.6,bg})
+        && same_tile(D.PBox{31.0,y,18.0,1.25,0.0,1.0,0.0,0.1,0.75,bg})
+        && bands(m,bg)
+
+def backdrops() -> Bool:
+  +paper : D.Prims = D.PBox{0.0,0.0,128.0,128.0,0.0,1.0,1.0,1.0,1.0,D.PNil{}}
+  +bar : D.Prims = D.PBox{16.0,104.0,80.0,48.0,0.0,0.92,0.94,0.95,1.0,paper}
+  grad : D.Prims = D.PGrd{0.0,0.0,128.0,128.0,0.0,0.0,0.4,0.1,0.003,0.002,0.001,D.PNil{}}
+  bands(65n,paper) && bands(65n,grad)
+    && same_tile(D.PBox{32.25,100.0,32.0,8.0,0.0,0.0,0.7,0.3,1.0,paper})
+    && same_tile(D.PBox{16.0,100.0,31.75,8.0,0.0,0.0,0.7,0.3,1.0,paper})
+    && same_tile(D.PBox{32.0,100.0,16.0,8.0,3.0,0.0,0.7,0.3,1.0,paper})
+    && same_tile(D.PBox{34.0,102.0,6.0,5.0,0.0,0.0,0.6,0.3,0.9,bar})
+    && same_tile(D.PBlk{1062,1127,4294967295,0,65535,255,0.1,0.2,0.3,1.0,bar})
+
 def main() -> IO(Unit):
   do IO<Unit>:
     +fs : F.Fonts <- F.prepared("build/reader/")
+    Q.assert(backdrops(),"horizontal fill or fallback differs from Draw")
+    IO.print("PASS 395 background tiles against Draw, including subpixel cuts, text and rounded corners")
     Q.assert(cuts(7n,pattern(4n,0,0)),"shifted image pattern")
     Q.assert(bounds(),"edge mask or box margin")
     Q.assert(stripes(63n),"solid seam")

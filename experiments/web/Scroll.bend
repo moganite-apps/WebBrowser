@@ -161,7 +161,7 @@ def border(+k: Nat, code: U32, +band: Band, +ps: D.Prims, +x: U32, +y: U32, +w: 
     case _ 1:
       Band{old,full,delta,lo,hi} = band
       reuse(4n+k,U32.is_zero((delta % 16 : U32)),band,x,y,U32.shln(16,k))
-    case 0n _: D.Tile.go(ps,x,y,Pix{0})
+    case 0n _: V.tile(ps,x,y)
     case 1n++m _:
       +s = U32.shln(16,m)
       +r = (x + s : U32)

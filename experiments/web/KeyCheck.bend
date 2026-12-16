@@ -103,21 +103,29 @@ def smaller(last: V.Frame, ref: V.Frame) -> IO(Unit):
   +after = Bench.leaves(a)
   do IO<Unit>:
     Q.assert(U32.is_zero(Q.diff(11n,a,b,0,0,1600,1120)),"typed pixels changed")
-    Q.assert((after < before : U32),"expected a smaller address tree")
     IO.print("frame leaves " ++ U32.show(before) ++ " -> " ++ U32.show(after))
+    Q.assert((after < before : U32),"expected a smaller address tree")
 
-def repeat_key(n: Nat, +s: B.State, frame: V.Frame, +fs: F.Fonts) -> IO(Unit):
+# An edit inherits all page tiles outside the field. Compare leaf counts
+# against the same renderer that produced them, then also check every
+# pixel against the other renderer. Run both directions.
+def repeat_key(n: Nat, +s: B.State, frame: V.Frame, +fs: F.Fonts, +fast: Bool) -> IO(Unit):
   match n frame:
-    case 0n last: smaller(last,V.draw(s,fs,2,1600,1120,True{},[]))
+    case 0n +last:
+      other = Test.pixels(V.draw(s,fs,2,1600,1120,Bool.not(fast),[]))
+      do IO<Unit>:
+        Q.assert(U32.is_zero(Q.diff(11n,Test.pixels(last),other,0,0,1600,1120)),"cross-renderer edit")
+        smaller(last,V.draw(s,fs,2,1600,1120,fast,[]))
     case 1n+m V.Frame{old,runs}:
       +next = E.type_text("a",s)
-      repeat_key(m,next,V.edit(s,old,next,fs,2,1600,1120,runs),fs)
+      repeat_key(m,next,V.edit(s,old,next,fs,2,1600,1120,runs),fs,fast)
 
 def main() -> IO(Unit):
   do IO<Unit>:
     +fs : F.Fonts <- F.prepared("build/reader/")
     +start : B.State = B.initial(B.Config{"build/web/Rede",fs,800,508,2})
-    repeat_key(37n,start,V.draw(start,fs,2,1600,1120,False{},[]),fs)
+    repeat_key(37n,start,V.draw(start,fs,2,1600,1120,False{},[]),fs,False{})
+    repeat_key(37n,start,V.draw(start,fs,2,1600,1120,True{},[]),fs,True{})
     run(fs,1,800,560)
     run(fs,2,800,560)
     run(fs,1,381,297)
