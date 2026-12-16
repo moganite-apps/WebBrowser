@@ -68,8 +68,28 @@ def steps(n: Nat, +s: B.State, +cfg: B.Config, +fs: F.Fonts, frame: V.Frame,
         inspect(count,result)
         steps(k,next,cfg,fs,result,(i + 1 : U32),end,held,count)
 
+def replay(phases: Bool, s: B.State, cfg: B.Config, fs: F.Fonts, frame: V.Frame, start: Nat) -> IO(Unit):
+  match phases:
+    case True{}: Trace.steps(1536n,s,cfg,fs,frame,0,start,False{})
+    case False{}: Page.walk(1536n,s,cfg,fs,frame,0,start)
+
+# Only the coordinator calls IO.sleep. Its two blocked intervals give
+# Instruments a clock anchor at either end without instrumenting a frame.
+def scheduled(phases: Bool, s: B.State, cfg: B.Config, fs: F.Fonts, frame: V.Frame) -> IO(Unit):
+  do IO<Unit>:
+    n : U32 <- IO.thread_count()
+    IO.print("workers " ++ U32.show(n))
+    IO.sleep(89)
+    +start : Nat <- IO.now()
+    replay(phases,s,cfg,fs,frame,start)
+    stop : Nat <- IO.now()
+    IO.sleep(151)
+    IO.print("elapsed" ++ Trace.ms(start,stop))
+
 def run(+mode: String, s: B.State, cfg: B.Config, fs: F.Fonts, frame: V.Frame, now: Nat) -> IO(Unit):
   match mode:
+    case "schedule": scheduled(False{},s,cfg,fs,frame)
+    case "stages": scheduled(True{},s,cfg,fs,frame)
     case "long": Page.walk(512n,s,cfg,fs,frame,0,now)
     # The phase clock separates logging between events from frame work.
     # Keep the longer pinned run separate, since it changes ownership.
@@ -77,7 +97,7 @@ def run(+mode: String, s: B.State, cfg: B.Config, fs: F.Fonts, frame: V.Frame, n
     case "pinned": steps(512n,s,cfg,fs,frame,0,now,True{},False{})
     case next:
       do IO<Unit>:
-        Q.assert(List.contains(~String,~String.eq,["held","normal","tree"],mode),"expected normal, held, tree, long, phases or pinned")
+        Q.assert(List.contains(~String,~String.eq,["held","normal","tree"],mode),"expected normal, held, tree, long, phases, pinned, schedule or stages")
         steps(128n,s,cfg,fs,frame,0,now,String.eq(mode,"held"),String.eq(next,"tree"))
 
 def start(args: List<String>, +fs: F.Fonts) -> IO(Unit):

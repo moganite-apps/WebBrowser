@@ -53,7 +53,7 @@ The `base` rows use the same 0.12.2 renderer in every series. In `tailVariants` 
 
 In the 40 baseline runs of `tailRepeat`, the 20 with fewer involuntary context switches had six steps above 16 ms. The other 20 had 104, including 14 of the 15 steps of at least 50 ms. Median switches rose from 53,810 to 184,064.5 while median instructions rose from 29.67 to 31.18 billion. The grouped version showed the same pattern (9 and 112 slow steps). Even the 177 ms outlier occurred in a pair where **both** processes recorded over 220,000 involuntary switches.
 
-This is an association within each build. Slower runs also have more time to accumulate switches. The per-process numbers cannot distinguish host contention from time spent waiting for other Bend workers. A useful next measurement is per-thread CPU time and runnable wait around individual slow steps, synchronized with the phase clock.
+This is an association within each build. Slower runs also have more time to accumulate switches. The per-process numbers cannot distinguish host contention from time spent waiting for other Bend workers. The [thread scheduling follow-up](SCROLL-WAIT.md) aligns per-thread execution and wait intervals with movement boundaries and tests smaller worker pools.
 
 ## Checking the combination
 
