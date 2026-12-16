@@ -2,6 +2,8 @@
 
 **CPU contention contributed to a captured 39 ms stall. Keep the current settings.** On the split-frame build, seven workers used less memory and CPU than eight. Across 64 paired Grid runs, steps over 16 ms fell from six to three, but the worst rose from 31 to 38 ms. The two news controls also took 1 ms longer through their first draw on the repeat. This experiment leaves the 0.12.2 renderer and the eight-worker test build unchanged.
 
+The [four-column follow-up](SCROLL-LANES.md) measures how often the main thread waits for the rest of a batch and compares the cost of splitting the previous image further.
+
 ## What stopped the 39 ms movement
 
 [ReleaseProbe](ReleaseProbe.bend) replayed the same 72 links at 2×, moving 14 physical pixels per step for 48 round trips. The macOS Thread State Trace assigned these events to the split-frame run with eight workers. Times are relative to the first return to the CPU after the start marker, rounded to microseconds.

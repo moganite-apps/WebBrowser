@@ -1,0 +1,85 @@
+diff --git a/experiments/web/Scroll.bend b/experiments/web/Scroll.bend
+index df32f7b..bdb5f6a 100644
+--- a/experiments/web/Scroll.bend
++++ b/experiments/web/Scroll.bend
+@@ -199,9 +199,61 @@ def exposed(band: Band, idx: Regions.Index) -> Regions.Index:
+   Band{old,size,delta,lo,hi} = band
+   Regions.edges(idx,((lo + 63) / 64 * 64 : U32),(hi / 64 * 64 : U32))
+
++# A vertical shift stays within the same x range. Each job owns one
++# quarter of the old frame, including all rows it could cross. Preserve
++# global coordinates so the same edge and overlap checks apply.
++type Lane is Data:
++  Lane{a: Image, b: Image, c: Image, d: Image}
++
++def side(right: Bool, a: Image, b: Image) -> Image:
++  match right:
++    case True{}: Qua{Pix{0},a,Pix{0},b}
++    case False{}: Qua{a,Pix{0},b,Pix{0}}
++
++def lane(+k: Nat, col: Lane, spec: Band, +idx: Regions.Index, +x: U32, +w: U32, +h: U32) -> Lane:
++  Lane{a,b,c,d} = col
++  Band{old,+size,delta,lo,hi} = spec
++  +s = (size / 4 : U32)
++  +mid = (s * 2 : U32)
++  +right = U32.is_eq((x % mid : U32),s)
++  src = side((x >= mid : U32),side(right,a,b),side(right,c,d))
++  +band : Band = Band{src,size,delta,lo,hi}
++  +last = (mid + s : U32)
++  top up down bot = render(k,edge(band,x,0,s,w,h),band,idx,x,0,w,h)
++    render(k,edge(band,x,s,s,w,h),band,idx,x,s,w,h)
++    render(k,edge(band,x,mid,s,w,h),band,idx,x,mid,w,h)
++    render(k,edge(band,x,last,s,w,h),band,idx,x,last,w,h)
++  Lane{top,up,down,bot}
++
++def combine(a: Lane, b: Lane, c: Lane, d: Lane) -> Image:
++  Lane{p,q,r,s} = a
++  Lane{t,u,v,w} = b
++  Lane{i,j,k,l} = c
++  Lane{e,f,g,h} = d
++  Qua{Qua{p,t,q,u},Qua{i,e,j,f},Qua{r,v,s,w},Qua{k,g,l,h}}
++
++def lanes(+k: Nat, a: Parts, b: Parts, c: Parts, d: Parts, +spec: Band, +idx: Regions.Index, +w: U32, +h: U32) -> Image:
++  Four{a0,a1,a2,a3} = a
++  Four{b0,b1,b2,b3} = b
++  Four{c0,c1,c2,c3} = c
++  Four{d0,d1,d2,d3} = d
++  Band{old,size,delta,lo,hi} = spec
++  +s = (size / 4 : U32)
++  l0 l1 l2 l3 = lane(k,Lane{a0,a2,c0,c2},spec,idx,0,w,h)
++    lane(k,Lane{a1,a3,c1,c3},spec,idx,s,w,h)
++    lane(k,Lane{b0,b2,d0,d2},spec,idx,(s * 2 : U32),w,h)
++    lane(k,Lane{b1,b3,d1,d3},spec,idx,(s * 3 : U32),w,h)
++  combine(l0,l1,l2,l3)
++
++def columns(+k: Nat, band: Band, +idx: Regions.Index, +w: U32, +h: U32) -> Image:
++  match k band:
++    case 4n++m Band{Qua{a,b,c,d},+size,delta,lo,hi}:
++      lanes(2n+m,parts(a),parts(b),parts(c),parts(d),Band{Pix{0},size,delta,lo,hi},idx,w,h)
++    case n b: render(n,3,b,idx,0,0,w,h)
++
+ def paint(ok: Bool, +band: Band, s: B.State, runs: List<&2,R.Run>, +k: Nat, +w: U32, +h: U32) -> Image:
+   match ok:
+-    case True{}: render(k,3,band,exposed(band,V.indexed(s,2,w,h,runs)),0,0,w,h)
++    case True{}: columns(k,band,exposed(band,V.indexed(s,2,w,h,runs)),w,h)
+     case False{}: V.body_image(2,s,w,h,k,runs)
+
+ # Photo tiles only share a subtree on an exact tile boundary. Keep
+@@ -281,13 +333,15 @@ def finish(photos: Coverage, +s: B.State, stable: Bool, +old: Image, delta: U32,
+       V.Frame{V.seam(6n+k,Blit.quadrants(strip),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
+     case Icon{}:
+       band : Band = Band{old,size,delta,lo,hi}
++      strip = V.toolbar(old,2,6n+k)
+       body = paint(stable,band,s,runs,k,w,h)
+       img = V.overlay(s,body,2,w,h)
+-      V.Frame{V.seam(6n+k,Blit.quadrants(old),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
++      V.Frame{V.seam(6n+k,Blit.quadrants(strip),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
+     case TextOnly{}:
+       band : Band = Band{old,size,delta,lo,hi}
++      strip = V.toolbar(old,2,6n+k)
+       img = paint(stable,band,s,runs,k,w,h)
+-      V.Frame{V.seam(6n+k,Blit.quadrants(old),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
++      V.Frame{V.seam(6n+k,Blit.quadrants(strip),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
+
+ def shifted(+s: B.State, +old: Image, +prev: List<&2,R.Run>, +marks: List<&2,W.Mark>,
+   +a: U32, +b: U32, +w: U32, +h: U32) -> V.Frame:
