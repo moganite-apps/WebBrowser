@@ -200,8 +200,45 @@ def cells(fast: Bool, k: Nat, ps: D.Prims, w: U32, h: U32) -> D.Cells:
 def pixels(k: Nat, bins: D.Cells) -> Image:
   D.Frame.node(k,bins,True{},Pix{0},0,0,0,0,65536,65536,0,0,0,0,0,0,0,0)
 
+# A worker paints the sixteen tiles of one cell in order. Independent
+# cells can still run in parallel.
+def cell(+n: Nat, +ps: D.Prims, +x: U32, +y: U32) -> Image:
+  match n:
+    case 0n: D.Tile.go(ps,x,y,Pix{0})
+    case 1n+m:
+      +step = U32.shln(16,m)
+      +r = (x + step : U32)
+      +b = (y + step : U32)
+      Qua{cell(m,ps,x,y),cell(m,ps,r,y),cell(m,ps,x,b),cell(m,ps,r,b)}
+
+# A full frame does not need to keep bins after their pixels are ready.
+# Filter and paint each quadrant in the same branch, keeping the order
+# and solid-colour shortcuts of Bins.node. Partial updates still need cells.
+def streamed(+k: Nat, off: Bool, c: U32, ps: D.Prims, +x: U32, +y: U32, +w: U32, +h: U32) -> Image:
+  match k off c:
+    case _ True{} _: Pix{0}
+    case 0n False{} 0:
+      cell(2n,ps,x,y)
+    case 1n+e False{} 0:
+      +s = U32.shln(64,e)
+      +r = (x + s : U32)
+      +b = (y + s : U32)
+      +q = Bins.partition(ps,x,y,s)
+      +nw = Bins.quadrant(q,0)
+      +ne = Bins.quadrant(q,1)
+      +sw = Bins.quadrant(q,2)
+      +se = Bins.quadrant(q,3)
+      tl tr bl br = streamed(e,False{},D.Bin.cover(nw,x,y,s),nw,x,y,w,h)
+        streamed(e,D.Bin.off(r,y,w,h),D.Bin.cover(ne,r,y,s),ne,r,y,w,h)
+        streamed(e,D.Bin.off(x,b,w,h),D.Bin.cover(sw,x,b,s),sw,x,b,w,h)
+        streamed(e,D.Bin.off(r,b,w,h),D.Bin.cover(se,r,b,s),se,r,b,w,h)
+      Qua{tl,tr,bl,br}
+    case _ False{} rgb: Pix{(rgb .&. 16777215 : U32)}
+
 def raster(fast: Bool, +k: Nat, ps: D.Prims, w: U32, h: U32) -> Image:
-  pixels(k,cells(fast,k,ps,w,h))
+  match fast:
+    case True{}: streamed(k,False{},0,ps,0,0,w,h)
+    case False{}: pixels(k,cells(False{},k,ps,w,h))
 
 def overlay(s: B.State, img: Image, +u: U32, +w: U32, +h: U32) -> Image:
   B.State{B.Page{m,i,l,r,p},mode,c} = s

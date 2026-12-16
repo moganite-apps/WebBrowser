@@ -45,10 +45,28 @@ def timetable(n: Nat) -> String:
       "<tr><td>08:15</td><td><a href='/trip'>Campo Grande para Bonito</a></td><td>Plataforma "
         ++ Nat.show(m) ++ "</td></tr>" ++ timetable(m)
 
+# One cell per row, in the original reading order. With zero spacing
+# this yields the stacked geometry even in a table-aware renderer.
+def single(n: Nat) -> String:
+  match n:
+    case 0n: ""
+    case 1n++m:
+      "<tr><td>08:15</td></tr><tr><td><a href='/trip'>Campo Grande para Bonito</a></td></tr>"
+        ++ "<tr><td>Plataforma " ++ Nat.show(m) ++ "</td></tr>" ++ single(m)
+
 def fixture(source: String) -> String:
   match source:
     case "table":
       "<style>body{margin:0}table{width:100%}td{padding:18px 10px;line-height:21px}</style><body><table>"
+        ++ timetable(30n) ++ "</table></body>"
+    case "single":
+      "<style>body{margin:0}table{width:100%;border-spacing:0}td{padding:18px 10px;line-height:21px}</style><body><table>"
+        ++ single(30n) ++ "</table></body>"
+    case "spaced":
+      "<style>body{margin:0}table{width:100%}td{padding:74px 10px;line-height:21px}</style><body><table>"
+        ++ timetable(30n) ++ "</table></body>"
+    case "tight":
+      "<style>body{margin:0}table{width:100%}td{padding:0px 10px;line-height:20px}</style><body><table>"
         ++ timetable(30n) ++ "</table></body>"
     case "inline":
       "<!doctype html><head>" ++ sheet() ++ "</head><body><h1>One day by the sea</h1><a href='/two'>Next page</a>" ++ mixed(48n) ++ "</body>"

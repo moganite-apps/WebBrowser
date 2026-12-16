@@ -9,7 +9,7 @@ import ../../../UniiBots/native/window/Font.bend as Font
 
 type Ink is Data:
   Ink{serial: U32, font: F.Style, fg: U32, bg: U32, underline: U32, id: U32, to: String,
-    src: String, up: U32, down: U32}
+    src: String, up: U32, down: U32, bold: U32}
 
 type Token is Data:
   Word{ink: Ink, value: String, advance: F32, gap: F32, image: Bool}
@@ -35,13 +35,13 @@ def words(xs: List<&2,String>, +ink: Ink, gap: F32, +space: F32, out: List<&2,To
   match xs:
     case Nil{}: out
     case +value <> rest:
-      Ink{i,st,fg,bg,u,id,to,src,a,b} = ink
+      Ink{i,st,fg,bg,u,id,to,src,a,b,weight} = ink
       word : Token = Word{ink,value,F.measure(st,value),gap,False{}}
       words(rest,ink,space,space,word <> out)
 
 def bitmap(s: S.Style, st: F.Style, serial: U32, id: U32, to: String, src: String, h: U32) -> Ink:
   S.Style{fg,bg,z,line,bold,al,u,hide,t,r,b,l,p,q,d,e,css,m} = s
-  Ink{serial,st,fg,bg,0,id,to,src,h,0}
+  Ink{serial,st,fg,bg,0,id,to,src,h,0,bold}
 
 def tokens(src: String, +s: S.Style, +st: F.Style, text: String, aw: U32, ah: U32, gap: Bool, serial: U32,
   id: U32, to: String, w: U32, vh: U32, out: List<&2,Token>) -> List<&2,Token>:
@@ -50,7 +50,7 @@ def tokens(src: String, +s: S.Style, +st: F.Style, text: String, aw: U32, ah: U3
       S.Style{fg,bg,z,line,bold,al,u,hide,t,r,b,l,p,q,d,e,css,m} = s
       +font = st
       +up = baseline(font)
-      ink : Ink = Ink{serial,font,fg,bg,u,id,to,"",up,(F.height(font) - up : U32)}
+      ink : Ink = Ink{serial,font,fg,bg,u,id,to,"",up,(F.height(font) - up : U32),bold}
       +space = F.measure(font," ")
       words(String.split(text,' '),ink,Bool.pick(F32,gap,space,0.0),space,out)
     case url:
@@ -72,7 +72,7 @@ def flatten(xs: List<&2,C.Span>, +fs: F.Fonts, +w: U32, +vh: U32, +serial: U32,
       flatten(rest,fs,w,vh,(serial + 1 : U32),key,n,next)
 
 def number(i: Ink) -> U32:
-  Ink{n,st,fg,bg,u,id,to,src,a,b} = i
+  Ink{n,st,fg,bg,u,id,to,src,a,b,weight} = i
   n
 
 def extend(xs: List<&2,Part>, +ink: Ink, +x: F32, +len: F32, +text: String) -> List<&2,Part>:
@@ -86,7 +86,7 @@ def extend(xs: List<&2,Part>, +ink: Ink, +x: F32, +len: F32, +text: String) -> L
 
 def add(row: Row, +ink: Ink, text: String, +len: F32, gap: F32) -> Row:
   Row{a,b,+used,rev} = row
-  Ink{n,st,fg,bg,u,id,to,src,up,down} = ink
+  Ink{n,st,fg,bg,u,id,to,src,up,down,weight} = ink
   +x = (used + Bool.pick(F32,(used > 0.0 : F32),gap,0.0) : F32)
   Row{U32.max(a,up),U32.max(b,down),(x + len : F32),extend(rev,ink,x,len,text)}
 

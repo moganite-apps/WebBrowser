@@ -16,7 +16,7 @@ import ../reader/Flow.bend as F
 import ../reader/Article.bend as A
 
 type Mark is Data:
-  Mark{y: U32, h: U32, x: U32, width: F32, color: U32, line: U32, link: U32}
+  Mark{y: U32, h: U32, x: U32, width: F32, color: U32, line: U32, link: U32, bold: U32}
 
 type Fill is Data:
   Fill{x: U32, top: U32, width: U32, height: U32, bg: U32}
@@ -83,7 +83,7 @@ def detail(rows: List<&2,F.Line>, old: Detail, +style: S.Style, +col: Column, +t
       +start = (x + align(a,sub(span,F32.to_u32(F32.round(width)))) : U32)
       +link : L.Box = L.Box{id,target,y,width,start,height}
       box = Bool.pick(List<&2,L.Box>,U32.is_zero(id),boxes,link <> boxes)
-      mark : Mark = Mark{y,height,start,width,fg,line,id}
+      mark : Mark = Mark{y,height,start,width,fg,line,id,bold}
       detail(rest,Detail{box,mark <> marks},style,col,target,id)
 
 type Pen is Data:
@@ -145,7 +145,7 @@ def reserve(p: Pen, +s: S.Style, col: Column, fs: F.Fonts, src: String, aw: U32,
   +fh = F.height(st)
   +show = ((h >= fh) && (w >= z) : U32)
   row : F.Line = F.Line{start,st,String.take(alt,U32.to_nat((w / U32.max(z,1) : U32)))}
-  mark : Mark = Mark{start,fh,pos,U32.to_f32(w),fg,0,id}
+  mark : Mark = Mark{start,fh,pos,U32.to_f32(w),fg,0,id,bold}
   pen : Pen = Pen{(start + h + pb : U32),after,Bool.pick(List<&2,F.Line>,show,row <> lines,lines),links,
     U32.max(n,id),Bool.pick(List<&2,Mark>,show,mark <> marks,marks),Fill{pos,start,w,h,bg} <> fills}
   Reservation{pen,T.Slot{T.Asset{src,w,h,bg},pos,start}}
@@ -206,8 +206,8 @@ def lines_at(xs: List<&2,F.Line>, +y: U32, +final: Bool, tail: List<&2,F.Line>) 
 def marks_at(xs: List<&2,Mark>, +x: U32, +y: U32, +final: Bool, tail: List<&2,Mark>) -> List<&2,Mark>:
   match xs:
     case Nil{}: tail
-    case Mark{t,h,l,w,c,line,i} <> rest:
-      Mark{coordinate((t + y : U32),final),h,coordinate((l + x : U32),final),w,c,line,i} <> marks_at(rest,x,y,final,tail)
+    case Mark{t,h,l,w,c,line,i,bold} <> rest:
+      Mark{coordinate((t + y : U32),final),h,coordinate((l + x : U32),final),w,c,line,i,bold} <> marks_at(rest,x,y,final,tail)
 
 def links_at(xs: List<&2,L.Box>, +x: U32, +y: U32, +final: Bool, tail: List<&2,L.Box>) -> List<&2,L.Box>:
   match xs:
@@ -340,7 +340,7 @@ def label(image: Bool, text: String, w: U32, h: U32) -> String:
     case True{}: String.take(text,U32.to_nat((w / U32.max(h,1) : U32)))
 
 def part(p: I.Part, sc: Scene, origin: U32, base: U32, paper: U32) -> Scene:
-  I.Part{I.Ink{serial,+font,fg,+bg,under,+id,to,+src,+up,down},+offset,len,ws} = p
+  I.Part{I.Ink{serial,+font,fg,+bg,under,+id,to,+src,+up,down,bold},+offset,len,ws} = p
   Scene{Pen{end,after,+lines,links,n,+marks,+fills},+slots} = sc
   +x = (origin + rounded(offset) : U32)
   +w = U32.max(1,sub(rounded((offset + len : F32)),rounded(offset)))
@@ -351,7 +351,7 @@ def part(p: I.Part, sc: Scene, origin: U32, base: U32, paper: U32) -> Scene:
   +show = Bool.not(pic) || ((h >= F.height(font)) && (w >= F.height(font)) : U32)
   text = label(pic,word,w,F.height(font))
   row : F.Line = F.Line{y,font,text}
-  mark : Mark = Mark{y,F.height(font),x,U32.to_f32(w),fg,under,id}
+  mark : Mark = Mark{y,F.height(font),x,U32.to_f32(w),fg,under,id,bold}
   boxes = link_box(id,to,x,y,w,h,links)
   paint = Bool.pick(List<&2,Fill>,pic || Bool.not(U32.is_eq(bg,paper)),Fill{x,y,w,h,bg} <> fills,fills)
   images = Bool.pick(List<&2,T.Slot>,pic,T.Slot{T.Asset{src,w,h,bg},x,y} <> slots,slots)

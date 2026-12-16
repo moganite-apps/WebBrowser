@@ -37,33 +37,84 @@ def mark(line: U32, link: U32, m: C.Model, x: U32, y: U32, height: U32, w: F32, 
     case 0 0: tail
     case l id: decoration(l,id,m,x,y,height,w,fg,u,tail)
 
+# Repeated labels can use the same coverage at different positions.
+# The layout has one pair of faces, and scale is fixed for this frame.
+# Decorations and links are applied separately by place.
+type Label is Data:
+  Label{text: String, size: F32, height: U32, color: U32, bold: U32}
+
+def label(st: F.Style, mark: W.Mark, text: String) -> Label:
+  F.Style{font,size,height,gap,r,g,b} = st
+  W.Mark{y,h,x,w,fg,l,id,bold} = mark
+  Label{text,size,height,fg,bold}
+
+def equal(a: Label, b: Label) -> Bool:
+  Label{s,z,h,c,bold} = a
+  Label{t,v,k,d,weight} = b
+  U32.is_eq(c,d) && U32.is_eq(bold,weight) && U32.is_eq(h,k) && F32.is_eq(z,v) && String.eq(s,t)
+
+# Look ahead only a few lines. Refer only to visible entries, which
+# are guaranteed to be in the tail when this line is assembled.
+def nearby(n: Nat, xs: List<&2,F.Line>, ms: List<&2,W.Mark>, +lo: U32, +hi: U32,
+  +key: Label, +index: U32, found: Bool) -> U32:
+  match n xs ms found:
+    case _ _ _ True{}: index
+    case 1n+m F.Line{+y,+st,s} <> rest mark <> tail False{}:
+      hit = ((y < hi) && (y + F.height(st) > lo) : U32)
+      nearby(m,rest,tail,lo,hi,key,(index + 1 : U32),hit && equal(key,label(st,mark,s)))
+    case _ _ _ _: 0
+
+type Work is Data:
+  Skip{}
+  Paint{ink: D.Prims}
+  Copy{source: U32, style: F.Style, text: String, scale: U32}
+
+def source(n: U32, +index: U32, st: F.Style, s: String, u: U32, old: List<&2,R.Run>) -> Work:
+  match n:
+    case 0: Paint{R.resolve(R.find(old,index),st,s,u)}
+    case key: Copy{key,st,s,u}
+
+def work(hit: Bool, +index: U32, +st: F.Style, +s: String, mark: W.Mark, u: U32, old: List<&2,R.Run>,
+  xs: List<&2,F.Line>, ms: List<&2,W.Mark>, lo: U32, hi: U32) -> Work:
+  match hit:
+    case False{}: Skip{}
+    case True{}:
+      next = nearby(6n,xs,ms,lo,hi,label(st,mark,s),index,False{})
+      source(next,index,st,s,u,old)
+
+def attach(job: Work, index: U32, +rest: List<&2,R.Run>) -> List<&2,R.Run>:
+  match job:
+    case Skip{}: rest
+    case Paint{ink}: R.Run{index,ink} <> rest
+    case Copy{key,st,s,u}: R.Run{index,R.resolve(R.find(rest,key),st,s,u)} <> rest
+
 # Siblings can share y, and later siblings may sit above earlier lines.
 # Index within this layout is stable until reflow invalidates the cache.
-def prepare(xs: List<&2,F.Line>, +lo: U32, +hi: U32, +u: U32, +old: List<&2,R.Run>, +index: U32) -> List<&2,R.Run>:
-  match xs:
-    case Nil{}: []
-    case F.Line{+y,+st,s} <> rest:
+def prepare(xs: List<&2,F.Line>, ms: List<&2,W.Mark>, +lo: U32, +hi: U32, +u: U32, +old: List<&2,R.Run>, +index: U32) -> List<&2,R.Run>:
+  match xs ms:
+    case F.Line{+y,+st,s} <> +rest mark <> +tail:
       hit = ((y < hi) && (y + F.height(st) > lo) : U32)
-      line tail = R.visible(hit,index,st,s,u,old)
-        prepare(rest,lo,hi,u,old,(index + 1 : U32))
-      List.append(&2,R.Run,line,tail)
+      line more = work(hit,index,st,s,mark,u,old,rest,tail,lo,hi)
+        prepare(rest,tail,lo,hi,u,old,(index + 1 : U32))
+      attach(line,index,more)
+    case _ _: []
 
 def cached(paper: W.Paper, lines: List<&2,F.Line>, lo: U32, hi: U32, u: U32, old: List<&2,R.Run>) -> List<&2,R.Run>:
   match paper:
     case W.Paper{d,W.Default{},g}: R.prepare(lines,lo,hi,u,old)
-    case W.Paper{d,W.Styled{c,m,f,p},g}: prepare(lines,lo,hi,u,old,0)
+    case W.Paper{d,W.Styled{c,m,f,p},g}: prepare(lines,m,lo,hi,u,old,0)
 
 def within(xs: List<&2,W.Mark>, +lo: U32, +hi: U32) -> List<&2,W.Mark>:
   match xs:
-    case W.Mark{+y,+h,x,w,fg,l,i} <> rest:
+    case W.Mark{+y,+h,x,w,fg,l,i,bold} <> rest:
       +more = within(rest,lo,hi)
-      Bool.pick(List<&2,W.Mark>,((y < hi) && (y + h > lo) : U32),W.Mark{y,h,x,w,fg,l,i} <> more,more)
+      Bool.pick(List<&2,W.Mark>,((y < hi) && (y + h > lo) : U32),W.Mark{y,h,x,w,fg,l,i,bold} <> more,more)
     case Nil{}: []
 
 def place(rows: List<&2,R.Run>, marks: List<&2,W.Mark>, +m: C.Model, +top: U32, +u: U32,
   +w: U32, +h: U32, bg: D.Prims) -> D.Prims:
   match rows marks:
-    case R.Run{key,ink} <> rest W.Mark{+y,height,+x,width,fg,l,i} <> tail:
+    case R.Run{key,ink} <> rest W.Mark{+y,height,+x,width,fg,l,i,bold} <> tail:
       more = place(rest,tail,m,top,u,w,h,bg)
       dy = (1024 + (L.bar() + y) * u - top * u : U32)
       under = mark(l,i,m,x,(L.bar() + y - top : U32),height,width,fg,U32.to_f32(u),more)

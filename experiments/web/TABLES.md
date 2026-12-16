@@ -36,6 +36,8 @@ The page also exposed two gaps in CSS. [Point lengths](https://www.w3.org/TR/css
 
 ## Paired measurements
 
+The [memory follow-up](TABLE-MEMORY.md) separates table structure from visible text density and measures the new renderer on the same input.
+
 [Raw results](table-runs.tsv) compare [0.9.3](https://github.com/moganite-apps/WebBrowser/commit/8fc4819) with 0.10.0. Compile the same [StyleBench](StyleBench.bend) from this revision against both trees. Each case has six pairs with alternating order. Each process builds the input, parses, decodes, lays out and draws one page, scrolls 16 times, visits a second page and goes Back to the original offset of 1,024 px. The controls use 48 paragraphs with inline emphasis or a flex column. No network, window or Metal presentation is involved.
 
 | Case | Version | First draw including load (ms) | Scroll median / p95 / max (ms) | Back median / max (ms) | CPU (ms) | Peak RSS (MiB) |
