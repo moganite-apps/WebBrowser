@@ -1,4 +1,5 @@
 import Base
+import ./Scroll.bend as ScrollPaint
 import ./Browser.bend as B
 import ./Events.bend as E
 import ./View.bend as V
@@ -39,20 +40,20 @@ def pending(s: B.State) -> Bool:
     case B.State{p,B.Loading{u,h,ch},cmd}: True{}
     case +other: B.queued(other) || B.pending(other)
 
-def batch(xs: List<Event>, pair: Window & B.State, +cfg: B.Config, poll: Bool) -> IO(Window & B.State & Bool):
+def batch(xs: List<Event>, pair: Window & B.State, +cfg: B.Config, poll: Bool, scroll: Bool) -> IO(Window & B.State & Bool & Bool):
   match xs pair:
     case Nil{} Tuple{w,+s}:
-      do IO<Window & B.State & Bool>:
+      do IO<Window & B.State & Bool & Bool>:
         out : B.State <- Bool.pick(IO(B.State),poll,B.tick(s,cfg),IO.pure(B.State,s))
-        return (w,out,False{})
+        return (w,out,False{},scroll)
     case Close{} <> rest Tuple{w,s}:
-      IO.pure(Window & B.State & Bool,(w,s,True{}))
+      IO.pure(Window & B.State & Bool & Bool,(w,s,True{},False{}))
     case +e <> tail Tuple{w,+s}:
-      do IO<Window & B.State & Bool>:
+      do IO<Window & B.State & Bool & Bool>:
         next : Window & B.State <- event(E.shortcut(e,s),w,s,e,cfg)
-        batch(tail,next,cfg,poll)
+        batch(tail,next,cfg,poll,ScrollPaint.wheel(scroll,e))
 
-def update(previous: B.State, idle: Bool, field: Bool, keep: Bool, old: Image, runs: List<&2,R.Run>, s: B.State, fs: F.Fonts, u: U32,
+def update(scroll: Bool, previous: B.State, idle: Bool, field: Bool, keep: Bool, old: Image, runs: List<&2,R.Run>, s: B.State, fs: F.Fonts, u: U32,
   w: U32, h: U32, after: Bool) -> IO(V.Frame):
   match idle field:
     case True{} _:
@@ -62,7 +63,7 @@ def update(previous: B.State, idle: Bool, field: Bool, keep: Bool, old: Image, r
     case False{} True{}:
       IO.pure(V.Frame,V.edit(previous,old,s,fs,u,w,h,runs))
     case False{} False{}:
-      IO.pure(V.Frame,V.redraw(keep,old,s,fs,u,w,h,after,runs))
+      IO.pure(V.Frame,ScrollPaint.draw(scroll,keep,previous,old,s,fs,u,w,h,after,runs))
 
 def resize(fits: Bool, s: B.State, cfg: B.Config) -> B.State:
   match fits:
@@ -81,21 +82,21 @@ def present(f: V.Frame, win: Window, s: B.State,
     result : Window & Image & List<Event> <- Window.frame(win,img)
     shown(result,s,runs,k)
 
-def next_frame(pair: Window & B.State & Bool, +old: B.State, previous: Image, runs: List<&2,R.Run>,
+def next_frame(pair: Window & B.State & Bool & Bool, +old: B.State, previous: Image, runs: List<&2,R.Run>,
   +fits: Bool, fs: F.Fonts, u: U32, w: U32, h: U32, after: Bool,
   k: Window -> Image -> List<Event> -> B.State -> List<&2,R.Run> -> IO(Unit)) -> IO(Unit):
   match pair:
-    case Tuple{win,Tuple{B.State{p,mode,cmd},True{}}}:
+    case Tuple{win,Tuple{B.State{p,mode,cmd},Tuple{True{},any}}}:
       do IO<Unit>:
         B.stop(p)
         B.cancel(mode)
         Window.close(win)
-    case Tuple{win,Tuple{+s,False{}}}:
+    case Tuple{win,Tuple{+s,Tuple{False{},scroll}}}:
       +idle = fits && V.same(old,s)
       field = fits && Bool.not(idle) && V.same_body(old,s)
       keep = Bool.pick(List<&2,R.Run>,fits && V.reuse(old,s),runs,[])
       do IO<Unit>:
-        f : V.Frame <- update(old,idle,field,fits && V.same_bar(old,s),previous,keep,s,fs,u,w,h,after)
+        f : V.Frame <- update(scroll,old,idle,field,fits && V.same_bar(old,s),previous,keep,s,fs,u,w,h,after)
         present(f,win,s,k)
 
 def step(win: Window, +w: U32, +h: U32, +program: String, +fs: F.Fonts, +u: U32, prev_w: U32, +prev_h: U32,
@@ -104,9 +105,11 @@ def step(win: Window, +w: U32, +h: U32, +program: String, +fs: F.Fonts, +u: U32,
   +fits = U32.is_eq(prev_w,w) && U32.is_eq(prev_h,h)
   +cfg : B.Config = B.Config{program,fs,(w / u : U32),P.height(h,u),u}
   +start = U32.is_zero(prev_h)
+  +poll = pending(s)
+  scroll = fits && Bool.not(poll)
   ready = resize(fits || (start && U32.is_eq((w / u : U32),800) && U32.is_eq((h / u : U32),560)),s,cfg)
   do IO<Unit>:
-    out : Window & B.State & Bool <- batch(xs,(win,ready),cfg,pending(s))
+    out : Window & B.State & Bool & Bool <- batch(xs,(win,ready),cfg,poll,scroll)
     next_frame(out,s,old,runs,fits,fs,u,w,h,Bool.not(start),
       handle => image => events => next => kept => k(handle,image,events,next,kept,w,h))
 

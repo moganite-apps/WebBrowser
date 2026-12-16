@@ -2,6 +2,8 @@
 
 On 16 December 2026 we repeated the [table density experiment](TABLE-MEMORY.md) on one Mac. At 800 × 560 points and 2× scale the same 90 cells initially show 378 characters with 18 px vertical padding or 126 with 74 px padding. Neither layout changed. All measurements run in separate processes without opening a window. They exclude network, Metal and presentation.
 
+See [scroll stalls in dense pages](SCROLL.md) for the follow-up on the 82 and 85 ms moves.
+
 ## Where the difference appears
 
 [Footprint](Footprint.bend) on [0.10.1](https://github.com/moganite-apps/WebBrowser/commit/732d3c6) stops after 16 moves at each stage. Medians of six process peaks, in MiB.

@@ -1,6 +1,7 @@
 # Exercise the production page protocol, image queue and renderer together.
 # "live", "busy" and "settled" use httpbin. "site" uses W3C.
 import Base
+import ./Scroll.bend as ScrollPaint
 import ./Blit.bend as Blit
 import ./Gallery.bend as G
 import ./Photo.bend as T
@@ -172,7 +173,7 @@ def site(+cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
 def advance(+s: B.State, +next: B.State, fs: F.Fonts, previous: V.Frame) -> V.Frame:
   V.Frame{img,runs} = previous
   kept = Bool.pick(List<&2,Paint.Run>,V.reuse(s,next),runs,[])
-  V.redraw(V.same_bar(s,next),img,next,fs,2,1600,1120,True{},kept)
+  ScrollPaint.draw(True{},V.same_bar(s,next),s,img,next,fs,2,1600,1120,True{},kept)
 
 def measured(+frame: V.Frame) -> IO(V.Frame):
   do IO<V.Frame>:

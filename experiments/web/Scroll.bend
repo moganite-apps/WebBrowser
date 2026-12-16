@@ -1,0 +1,133 @@
+# A pure wheel update leaves the document in place. Share subtrees of
+# the previous frame only where both viewports see the same content.
+import Base
+import ./View.bend as V
+import ./Blit.bend as Blit
+import ./WebLayout.bend as W
+import ./WebPaint.bend as Paint
+import ./Regions.bend as Regions
+import ./Browser.bend as B
+import ../navigation/Layout.bend as L
+import ../navigation/Paint.bend as P
+import ../navigation/History.bend as H
+import ../navigation/Controls.bend as C
+import ../reader/Flow.bend as F
+import ../reader/Paint.bend as R
+import ../../../UniiBots/native/window/Draw.bend as D
+
+# Accumulate this flag as each event is consumed. Mixed batches
+# may include navigation or edits even when the address is unchanged.
+def wheel(only: Bool, e: Event) -> Bool:
+  match e:
+    case Scroll{x,y,dx,dy}: only
+    case _: False{}
+
+# Only lines entering or leaving the visible set can change their
+# contribution inside the overlap. Check their actual 4 px masks, even
+# for tall fonts or unusually tight line heights. Unknown shapes veto reuse.
+def clear(ps: D.Prims, +dy: U32, +lo: U32, +hi: U32) -> Bool:
+  match ps:
+    case D.PNil{}: True{}
+    case D.PBlk{x,y,a,b,c,d,r,g,blue,alpha,tail}:
+      +pos = (y + dy : U32)
+      ((pos >= hi) || (pos + 4 <= lo) : U32) && clear(tail,dy,lo,hi)
+    case _: False{}
+
+def check(common: Bool, ps: D.Prims, dy: U32, lo: U32, hi: U32) -> Bool:
+  match common:
+    case True{}: True{}
+    case False{}: clear(ps,dy,lo,hi)
+
+def safe(rows: List<&2,R.Run>, marks: List<&2,W.Mark>, +top: U32, +other: U32, +end: U32,
+  +lo: U32, +hi: U32) -> Bool:
+  match rows marks:
+    case Nil{} Nil{}: True{}
+    case R.Run{id,ink} <> tail W.Mark{+y,h,x,w,fg,l,i,b} <> rest:
+      common = ((y < end) && (y + h > other) : U32)
+      check(common,ink,((L.bar() + y - top) * 2 : U32),lo,hi)
+        && safe(tail,rest,top,other,end,lo,hi)
+    case _ _: False{}
+
+# Coordinates are physical. Translation can be negative modulo 2^32.
+# Reuse whole aligned subtrees, without retaining the old root.
+type Band is Data:
+  Band{old: Image, size: U32, offset: U32, lo: U32, hi: U32}
+
+def copy(+n: Nat, aligned: Bool, +band: Band, +x: U32, +y: U32, +size: U32) -> Image:
+  match n aligned band:
+    case 1n++m False{} Band{old,full,delta,lo,hi}:
+      +s = (size / 2 : U32)
+      +r = (x + s : U32)
+      +b = (y + s : U32)
+      +ok = U32.is_zero((delta % s : U32))
+      Qua{copy(m,ok,band,x,y,s),copy(m,ok,band,r,y,s),copy(m,ok,band,x,b,s),copy(m,ok,band,r,b,s)}
+    case _ _ Band{old,+full,delta,lo,hi}: Blit.tile(12n,old,full,x,(y + delta : U32),size,U32.is_eq(full,size))
+
+def zone(b: Band, x: U32, +y: U32, +size: U32, w: U32, h: U32) -> U32:
+  Band{old,full,delta,+lo,+hi} = b
+  +bottom = (y + size : U32)
+  inside = ((y >= lo) && (bottom <= hi) : U32)
+  outside = ((bottom <= lo) || (y >= hi) : U32)
+  Bool.pick(U32,D.Bin.off(x,y,w,h),0,Bool.pick(U32,inside,1,Bool.pick(U32,outside,2,3)))
+
+def render(+k: Nat, code: U32, +band: Band, +idx: Regions.Index, +x: U32, +y: U32, +w: U32, +h: U32) -> Image:
+  match k code:
+    case _ 0: Pix{0}
+    case _ 1:
+      Band{old,full,delta,lo,hi} = band
+      +s = U32.shln(64,k)
+      copy(6n+k,U32.is_zero((delta % s : U32)),band,x,y,s)
+    case 2n++m 3:
+      +s = U32.shln(128,m)
+      +r = (x + s : U32)
+      +b = (y + s : U32)
+      nw ne sw se = render(1n+m,zone(band,x,y,s,w,h),band,idx,x,y,w,h)
+        render(1n+m,zone(band,r,y,s,w,h),band,idx,r,y,w,h)
+        render(1n+m,zone(band,x,b,s,w,h),band,idx,x,b,w,h)
+        render(1n+m,zone(band,r,b,s,w,h),band,idx,r,b,w,h)
+      Qua{nw,ne,sw,se}
+    case _ _: V.area(k,False{},idx,x,y,w,h)
+
+def paint(ok: Bool, band: Band, s: B.State, runs: List<&2,R.Run>, +k: Nat, +w: U32, +h: U32) -> Image:
+  match ok:
+    case True{}: render(k,3,band,V.indexed(s,2,w,h,runs),0,0,w,h)
+    case False{}: V.body_image(2,s,w,h,k,runs)
+
+def shifted(+s: B.State, +old: Image, +prev: List<&2,R.Run>, +marks: List<&2,W.Mark>,
+  +a: U32, +b: U32, +w: U32, +h: U32) -> V.Frame:
+  +k = R.depth(w,h)
+  +size = U32.shln(64,k)
+  +runs = V.prepare(s,2,h,prev)
+  +len = (P.height(h,2) + 1 : U32)
+  # Leave space for the decoration at the edge of a clipped line.
+  +lo = (L.bar() * 2 + 16 + W.sub(a,b) * 2 : U32)
+  +hi = (h - 16 - W.sub(b,a) * 2 : U32)
+  +l = (lo + 1024 : U32)
+  +r = (hi + 1024 : U32)
+  stable = safe(prev,Paint.within(marks,a,(a + len : U32)),b,b,(b + len : U32),l,r)
+    && safe(runs,Paint.within(marks,b,(b + len : U32)),b,a,(a + len : U32),l,r)
+  band : Band = Band{old,size,((b - a) * 2 : U32),lo,hi}
+  img = paint(stable,band,s,runs,k,w,h)
+  V.Frame{V.seam(6n+k,Blit.quadrants(old),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
+
+def choose(ok: Bool, old: Image, s: B.State, marks: List<&2,W.Mark>, a: U32, b: U32,
+  +w: U32, +h: U32, runs: List<&2,R.Run>) -> V.Frame:
+  match ok:
+    case True{}: shifted(s,old,runs,marks,a,b,w,h)
+    case False{}:
+      +depth = R.depth(w,h)
+      V.repaint(V.toolbar(old,2,6n+depth),s,2,w,h,depth,runs)
+
+# Callers verify unchanged geometry, route and toolbar. Exclude pages
+# with images, provisional styles and the reader's fixed progress bar.
+def draw(scroll: Bool, keep: Bool, before: B.State, old: Image, +s: B.State, fs: F.Fonts, u: U32, +w: U32,
+  +h: U32, after: Bool, runs: List<&2,R.Run>) -> V.Frame:
+  match scroll keep before s u after:
+    case True{} True{} B.State{B.Page{+p,i,j,k,v},B.Reading{},c} B.State{B.Page{+q,W.Paper{d,W.Styled{z,marks,f,Nil{}},g},l,r,update},B.Reading{},cmd} 2 True{}:
+      +a = C.offset(p)
+      +b = C.offset(q)
+      +delta = ((U32.max(a,b) - U32.min(a,b)) * 2 : U32)
+      same = U32.is_eq(H.focus(C.history(p)),H.focus(C.history(q)))
+      ok = same && V.same_update(v,update) && U32.is_zero((delta % 16 : U32)) && ((delta > 0) && (delta + 320 < h) : U32)
+      choose(ok,old,s,marks,a,b,w,h,runs)
+    case _ retain _ page scale fast: V.redraw(retain,old,page,fs,scale,w,h,fast,runs)

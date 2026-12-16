@@ -33,8 +33,8 @@ def retina(pair: Window & U32, k: Window -> IO(Unit)) -> IO(Unit):
     dims : Window & U32 & U32 <- Window.size(a)
     sized(dims,k))
 
-def checked(pair: Window & B.State & Bool, +old: B.State, k: Window -> B.State -> IO(Unit)) -> IO(Unit):
-  (b,+s,quit) = pair
+def checked(pair: Window & B.State & Bool & Bool, +old: B.State, k: Window -> B.State -> IO(Unit)) -> IO(Unit):
+  (b,+s,quit,scroll) = pair
   W.guard(Bool.not(quit) && V.same_body(old,s) && V.reuse(old,s)
     && String.eq(E.value(s),E.value(old) ++ "a"),"edit changed page or lost key",b,c => k(c,s))
 
@@ -70,7 +70,7 @@ def refresh(field: Bool, +old: B.State, +s: B.State, fs: F.Fonts, frame: V.Frame
   +idle = V.same(old,s)
   keep = Bool.pick(List<&2,R.Run>,V.reuse(old,s),runs,[])
   return_field = field && Bool.not(idle) && V.same_body(old,s)
-  App.update(old,idle,return_field,V.same_bar(old,s),img,keep,s,fs,2,1600,1120,True{})
+  App.update(False{},old,idle,return_field,V.same_bar(old,s),img,keep,s,fs,2,1600,1120,True{})
 
 def draw(mode: String, old: B.State, s: B.State, fs: F.Fonts, prev: V.Frame) -> IO(V.Frame):
   match mode prev:
@@ -95,7 +95,7 @@ def key(win: Window, prev: V.Frame, +old: B.State, cfg: B.Config, fs: F.Fonts, +
     size : Window & U32 & U32 <- Window.size(win)
     sized(size,a => do IO<Unit>:
       events : List<Event> = [Key{97,True{}},Text{"a"},Key{97,False{}}]
-      pair : Window & B.State & Bool <- App.batch(events,(a,old),cfg,False{})
+      pair : Window & B.State & Bool & Bool <- App.batch(events,(a,old),cfg,False{},True{})
       checked(pair,old,c => +s => do IO<Unit>:
         ready : Nat <- IO.now()
         frame : V.Frame <- draw(mode,old,s,fs,prev)
