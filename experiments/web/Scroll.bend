@@ -4,6 +4,7 @@ import Base
 import ./View.bend as V
 import ./Blit.bend as Blit
 import ./Gallery.bend as G
+import ./Photo.bend as T
 import ./PhotoPaint.bend as Photos
 import ./WebLayout.bend as W
 import ./WebPaint.bend as Paint
@@ -182,15 +183,32 @@ def photo_paint(ok: Bool, +band: Band, +s: B.State, runs: List<&2,R.Run>, +k: Na
       Photos.edges(paper,img,C.offset(m),size,w,h,lo,hi)
     case False{}: V.overlay(s,V.body_image(2,s,w,h,k,runs),2,w,h)
 
-def has_images(s: B.State) -> Bool:
-  match s:
-    case B.State{B.Page{m,W.Paper{d,c,G.State{entry <> rest,j,v}},l,r,u},mode,cmd}: True{}
-    case _: False{}
+# One small icon is at most as large as a 128 px cell at 2x. Keep the text
+# traversal for those pages and composite the icon over it. A cached
+# bitmap outside the viewport has no work at all in the new frame.
+type Coverage is Data:
+  TextOnly{}
+  Icon{}
+  Gallery{}
 
-def finish(photos: Bool, +s: B.State, stable: Bool, +old: Image, delta: U32, lo: U32, hi: U32, +size: U32,
-  +runs: List<&2,R.Run>, +k: Nat, w: U32, h: U32) -> V.Frame:
+def coverage(slots: List<&2,T.Slot>) -> Coverage:
+  match slots:
+    case Nil{}: TextOnly{}
+    case T.Slot{T.Asset{url,w,h,c},x,y} <> Nil{}:
+      Bool.pick(Coverage,((w <= 64) && (h <= 64) : U32),Icon{},Gallery{})
+    case _: Gallery{}
+
+def visible(s: B.State, height: U32) -> Coverage:
+  match s:
+    case B.State{B.Page{m,W.Paper{d,c,G.State{entry <> rest,j,v}},l,r,u},mode,cmd}:
+      +top = C.offset(m)
+      coverage(G.visible(W.slots(c),top,(top + P.height(height,2) : U32)))
+    case _: TextOnly{}
+
+def finish(photos: Coverage, +s: B.State, stable: Bool, +old: Image, delta: U32, lo: U32, hi: U32, +size: U32,
+  +runs: List<&2,R.Run>, +k: Nat, +w: U32, +h: U32) -> V.Frame:
   match photos:
-    case True{}:
+    case Gallery{}:
       # The boundary cells repaint down to 128 px. Clip the photo
       # overlay to those same cells, including partial overlaps.
       first = ((lo + 127) / 128 * 128 : U32)
@@ -199,7 +217,12 @@ def finish(photos: Bool, +s: B.State, stable: Bool, +old: Image, delta: U32, lo:
       strip = V.toolbar(old,2,6n+k)
       img = photo_paint(stable,band,s,runs,k,w,h)
       V.Frame{V.seam(6n+k,Blit.quadrants(strip),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
-    case False{}:
+    case Icon{}:
+      band : Band = Band{old,size,delta,lo,hi}
+      body = paint(stable,band,s,runs,k,w,h)
+      img = V.overlay(s,body,2,w,h)
+      V.Frame{V.seam(6n+k,Blit.quadrants(old),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
+    case TextOnly{}:
       band : Band = Band{old,size,delta,lo,hi}
       img = paint(stable,band,s,runs,k,w,h)
       V.Frame{V.seam(6n+k,Blit.quadrants(old),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
@@ -217,7 +240,7 @@ def shifted(+s: B.State, +old: Image, +prev: List<&2,R.Run>, +marks: List<&2,W.M
   +r = (hi + 1024 : U32)
   stable = safe(prev,Paint.within(marks,a,(a + len : U32)),b,b,(b + len : U32),l,r)
     && safe(runs,Paint.within(marks,b,(b + len : U32)),b,a,(a + len : U32),l,r)
-  finish(has_images(s),s,stable,old,((b - a) * 2 : U32),lo,hi,size,runs,k,w,h)
+  finish(visible(s,h),s,stable,old,((b - a) * 2 : U32),lo,hi,size,runs,k,w,h)
 
 def choose(ok: Bool, old: Image, s: B.State, marks: List<&2,W.Mark>, a: U32, b: U32,
   +w: U32, +h: U32, runs: List<&2,R.Run>) -> V.Frame:

@@ -24,7 +24,7 @@ def candidate(origin: U.Abs, to: Maybe<&2,U.Abs>) -> String:
     case Some{U.Abs{+s,+h,+p,+path}}:
       +url : U.Abs = U.Abs{s,h,p,path}
       +file = String.to_lower(U.abs.fst(U.take_to(path,63)))
-      unsupported = String.ends_with(file,".svg") || String.ends_with(file,".gif") || String.ends_with(file,".webp")
+      unsupported = String.ends_with(file,".gif") || String.ends_with(file,".webp")
         || String.ends_with(file,".avif") || String.ends_with(file,".ico")
       Bool.pick(String,A.same_origin(origin,url) && Bool.not(unsupported),A.show(url),"")
 

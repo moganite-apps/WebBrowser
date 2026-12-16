@@ -31,7 +31,7 @@ def sample() -> String:
     ++ "</style></head><body><h1>Imagens na página</h1><a href='/next'><img width='112' height='112' alt='PNG' src='png'></a>"
     ++ "<p>Um PNG com link e uma fotografia em JPEG.</p><img width='240' height='178' alt='JPEG' src='jpeg'>"
     ++ "<img src='/hidden' hidden><img src='/pixel' width='1' height='1'><img src='/none' style='display:none'>"
-    ++ "<img src='https://cdn.test/other.png' alt=''><img src='logo.svg' alt=''>"
+    ++ "<img src='https://cdn.test/other.png' alt=''><img src='spacer.gif' alt=''>"
     ++ Bench.paragraphs(12n,"N") ++ "<img src='later.png' alt='Later'></body>"
 
 def open(html: String, +cfg: B.Config) -> B.State:

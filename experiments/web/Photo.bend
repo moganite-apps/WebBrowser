@@ -40,6 +40,13 @@ def request(page: String, key: Asset) -> String:
   Asset{url,w,h,rgb} = key
   String.join([page,url,U32.show(w),U32.show(h),U32.show(rgb)],"\t")
 
+# Both bitmap and vector workers fold uniform quadrants before transfer.
+def join(a: Image, b: Image, c: Image, d: Image) -> Image:
+  match a b c d:
+    case Pix{+w} Pix{+x} Pix{+y} Pix{+z}:
+      Bool.pick(Image,U32.is_eq(w,x) && U32.is_eq(w,y) && U32.is_eq(w,z),Pix{w},Qua{Pix{w},Pix{x},Pix{y},Pix{z}})
+    case i j k l: Qua{i,j,k,l}
+
 # Preorder tree. Dot splits a tile. Two non-control Unicode scalars carry
 # the red channel and the remaining 16 bits. No bytes are executable input.
 def pack(img: Image, tail: String) -> String:

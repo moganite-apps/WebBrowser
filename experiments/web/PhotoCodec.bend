@@ -120,12 +120,6 @@ def sample(f: Fit, x: U32, y: U32) -> Image:
   sy = (((y - t) * 2 + 1) * h / (2 * dh) : U32)
   Pix{matte(color(px,w,h,sx,sy),bg)}
 
-def join(a: Image, b: Image, c: Image, d: Image) -> Image:
-  match a b c d:
-    case Pix{+w} Pix{+x} Pix{+y} Pix{+z}:
-      Bool.pick(Image,U32.is_eq(w,x) && U32.is_eq(w,y) && U32.is_eq(w,z),Pix{w},Qua{Pix{w},Pix{x},Pix{y},Pix{z}})
-    case i j k l: Qua{i,j,k,l}
-
 def touches(f: Fit, +x: U32, +y: U32, +s: U32) -> Bool:
   Fit{w,h,+l,+t,dw,dh,px,bg} = f
   ((x < l + dw) && (y < t + dh) && (x + s > l) && (y + s > t) : U32)
@@ -142,7 +136,7 @@ def tile(n: Nat, +f: Fit, +x: U32, +y: U32, show: Bool) -> Image:
       +s = U32.shln(1,d)
       +r = (x + s : U32)
       +b = (y + s : U32)
-      join(tile(d,f,x,y,touches(f,x,y,s)),tile(d,f,r,y,touches(f,r,y,s)),
+      T.join(tile(d,f,x,y,touches(f,x,y,s)),tile(d,f,r,y,touches(f,r,y,s)),
         tile(d,f,x,b,touches(f,x,b,s)),tile(d,f,r,b,touches(f,r,b,s)))
 
 def output(+key: T.Asset, img: Picture) -> String:

@@ -8,6 +8,7 @@ import bend-kit-bytes@0.3.3.3/bytes.bend as Bytes
 import ./Address.bend as A
 import ./Photo.bend as T
 import ./PhotoCodec.bend as C
+import ./Svg.bend as Svg
 
 type Step is Data:
   Next{url: U.Abs}
@@ -47,21 +48,33 @@ def read(n: Nat, part: Chunk) -> IO(Maybe<&1,Bytes.Bytes>):
         r : Http.Stream & Result<&1,&1,P.Err,Maybe<&1,Bytes.Bytes>> <- Http.stream.read(st)
         read(m,add(xs,room,r))
 
+def limit(mime: String) -> U32:
+  match mime:
+    case "image/svg+xml": 16384
+    case "image/png": 262144
+    case "image/jpeg": 262144
+    case _: 0
+
+def decode(asset: T.Asset, mime: String, data: Bytes.Bytes) -> String:
+  match mime:
+    case "image/svg+xml": Svg.decode(asset,Bytes.to_string(data))
+    case other: C.output(asset,C.decode(other,C.buffer(data)))
+
 def finish(asset: T.Asset, mime: String, data: Maybe<&1,Bytes.Bytes>) -> Step:
   match data:
     case None{}: End{""}
-    case Some{b}: End{C.output(asset,C.decode(mime,C.buffer(b)))}
+    case Some{b}: End{decode(asset,mime,b)}
 
 def redirect(origin: U.Abs, to: Maybe<&2,U.Abs>) -> Step:
   match to:
     case Some{+dest}: Bool.pick(Step,A.same_origin(origin,dest),Next{dest},End{""})
     case _: End{""}
 
-def accept(ok: Bool, move: Bool, +url: U.Abs, dest: String, mime: String, asset: T.Asset, st: Http.Stream) -> IO(Step):
+def accept(ok: Bool, move: Bool, +url: U.Abs, dest: String, +mime: String, asset: T.Asset, st: Http.Stream) -> IO(Step):
   match ok move:
     case True{} _:
       do IO<Step>:
-        b : Maybe<&1,Bytes.Bytes> <- read(4096n,More{st,[],262144})
+        b : Maybe<&1,Bytes.Bytes> <- read(4096n,More{st,[],limit(mime)})
         return finish(asset,mime,b)
     case _ True{}:
       do IO<Step>:
@@ -76,7 +89,8 @@ def header(asset: T.Asset, url: U.Abs, pair: Http.Stream & P.Res) -> IO(Step):
   (st,P.Res{+code,+hs,empty}) = pair
   +mime = String.trim(U.abs.fst(U.take_to(String.to_lower(P.header(hs,"content-type")),59)))
   length = Maybe.default(&2,U32,U32.read(P.header(hs,"content-length")),0)
-  ok = U32.is_eq(code,200) && (length <= 262144 : U32) && (String.eq(mime,"image/png") || String.eq(mime,"image/jpeg"))
+  +max = limit(mime)
+  ok = U32.is_eq(code,200) && ((max > 0) && (length <= max) : U32)
   accept(ok,P.redirect.code(code),url,P.header(hs,"location"),mime,asset,st)
 
 def open_result(asset: T.Asset, url: U.Abs, r: Result<&1,&1,P.Err,Http.Stream>) -> IO(Step):
@@ -89,7 +103,7 @@ def fetch(left: Nat, +asset: T.Asset, step: Step) -> IO(Unit):
     case _ End{body}: IO.write(body)
     case 0n _: IO.pure(Unit,Unit{})
     case 1n+n Next{+url}:
-      headers = P.set(P.set(P.empty(),"accept","image/png, image/jpeg"),"accept-encoding","identity")
+      headers = P.set(P.set(P.empty(),"accept","image/png, image/jpeg, image/svg+xml"),"accept-encoding","identity")
       do IO<Unit>:
         pair : Maybe<&2,P.Jar> & Result<&1,&1,P.Err,Http.Stream> <-
           Http.open.raw.how(P.ModeManual{},None{},"",None{},"GET",A.show(url),headers,Bytes.new(0),2500)
