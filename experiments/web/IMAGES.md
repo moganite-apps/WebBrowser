@@ -2,6 +2,8 @@
 
 Open [PNG at W3C](https://www.w3.org/Graphics/PNG/). Try a linked image, go Back, then scroll. Static HTML can now display small PNG and JPEG images served by its own origin. The text should remain readable during a slow transfer or a failed decode.
 
+See [scrolling pages with images](PHOTO-SCROLL.md) for the 0.10.5 renderer, visual checks and memory measurements.
+
 ## Work and memory
 
 - [The reader](ImageSource.bend) resolves `img src` against the document base and checks the result against the final page origin. It keeps alt text and handles a single image inside a link. Hidden elements, zero dimensions, explicit 1 × 1 trackers and common unsupported extensions do not create requests.

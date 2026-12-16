@@ -3,6 +3,8 @@
 import Base
 import ./View.bend as V
 import ./Blit.bend as Blit
+import ./Gallery.bend as G
+import ./PhotoPaint.bend as Photos
 import ./WebLayout.bend as W
 import ./WebPaint.bend as Paint
 import ./Regions.bend as Regions
@@ -139,6 +141,69 @@ def paint(ok: Bool, band: Band, s: B.State, runs: List<&2,R.Run>, +k: Nat, +w: U
     case True{}: render(k,3,band,V.indexed(s,2,w,h,runs),0,0,w,h)
     case False{}: V.body_image(2,s,w,h,k,runs)
 
+# Photo tiles only share a subtree on an exact tile boundary. Keep
+# smaller jobs on one worker so adjacent bitmap pixels stay together.
+def photo_zone(b: Band, x: U32, y: U32, +size: U32, w: U32, h: U32) -> U32:
+  +code = zone(b,x,y,size,w,h)
+  Bool.pick(U32,U32.is_eq(code,3) && (size <= 512 : U32),4,code)
+
+def pictures(+k: Nat, code: U32, +band: Band, +idx: Regions.Index, +x: U32, +y: U32, +w: U32, +h: U32) -> Image:
+  match k code:
+    case _ 0: Pix{0}
+    case _ 1:
+      Band{old,full,delta,lo,hi} = band
+      +s = U32.shln(64,k)
+      reuse(6n+k,U32.is_zero((delta % s : U32)),band,x,y,s)
+    case 2n++m 4:
+      +s = U32.shln(128,m)
+      +r = (x + s : U32)
+      +b = (y + s : U32)
+      Qua{pictures(1n+m,photo_zone(band,x,y,s,w,h),band,idx,x,y,w,h),
+        pictures(1n+m,photo_zone(band,r,y,s,w,h),band,idx,r,y,w,h),
+        pictures(1n+m,photo_zone(band,x,b,s,w,h),band,idx,x,b,w,h),
+        pictures(1n+m,photo_zone(band,r,b,s,w,h),band,idx,r,b,w,h)}
+    case 2n++m 3:
+      +s = U32.shln(128,m)
+      +r = (x + s : U32)
+      +b = (y + s : U32)
+      nw ne sw se = pictures(1n+m,photo_zone(band,x,y,s,w,h),band,idx,x,y,w,h)
+        pictures(1n+m,photo_zone(band,r,y,s,w,h),band,idx,r,y,w,h)
+        pictures(1n+m,photo_zone(band,x,b,s,w,h),band,idx,x,b,w,h)
+        pictures(1n+m,photo_zone(band,r,b,s,w,h),band,idx,r,b,w,h)
+      Qua{nw,ne,sw,se}
+    case _ _: V.area(k,False{},idx,x,y,w,h)
+
+def photo_paint(ok: Bool, +band: Band, +s: B.State, runs: List<&2,R.Run>, +k: Nat, +w: U32, +h: U32) -> Image:
+  match ok:
+    case True{}:
+      Band{old,size,delta,lo,hi} = band
+      B.State{B.Page{m,paper,l,r,u},mode,cmd} = s
+      img = pictures(k,3,band,V.indexed(s,2,w,h,runs),0,0,w,h)
+      Photos.edges(paper,img,C.offset(m),size,w,h,lo,hi)
+    case False{}: V.overlay(s,V.body_image(2,s,w,h,k,runs),2,w,h)
+
+def has_images(s: B.State) -> Bool:
+  match s:
+    case B.State{B.Page{m,W.Paper{d,c,G.State{entry <> rest,j,v}},l,r,u},mode,cmd}: True{}
+    case _: False{}
+
+def finish(photos: Bool, +s: B.State, stable: Bool, +old: Image, delta: U32, lo: U32, hi: U32, +size: U32,
+  +runs: List<&2,R.Run>, +k: Nat, w: U32, h: U32) -> V.Frame:
+  match photos:
+    case True{}:
+      # The boundary cells repaint down to 128 px. Clip the photo
+      # overlay to those same cells, including partial overlaps.
+      first = ((lo + 127) / 128 * 128 : U32)
+      last = (hi / 128 * 128 : U32)
+      band : Band = Band{old,size,delta,first,last}
+      strip = V.toolbar(old,2,6n+k)
+      img = photo_paint(stable,band,s,runs,k,w,h)
+      V.Frame{V.seam(6n+k,Blit.quadrants(strip),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
+    case False{}:
+      band : Band = Band{old,size,delta,lo,hi}
+      img = paint(stable,band,s,runs,k,w,h)
+      V.Frame{V.seam(6n+k,Blit.quadrants(old),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
+
 def shifted(+s: B.State, +old: Image, +prev: List<&2,R.Run>, +marks: List<&2,W.Mark>,
   +a: U32, +b: U32, +w: U32, +h: U32) -> V.Frame:
   +k = R.depth(w,h)
@@ -152,9 +217,7 @@ def shifted(+s: B.State, +old: Image, +prev: List<&2,R.Run>, +marks: List<&2,W.M
   +r = (hi + 1024 : U32)
   stable = safe(prev,Paint.within(marks,a,(a + len : U32)),b,b,(b + len : U32),l,r)
     && safe(runs,Paint.within(marks,b,(b + len : U32)),b,a,(a + len : U32),l,r)
-  band : Band = Band{old,size,((b - a) * 2 : U32),lo,hi}
-  img = paint(stable,band,s,runs,k,w,h)
-  V.Frame{V.seam(6n+k,Blit.quadrants(old),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
+  finish(has_images(s),s,stable,old,((b - a) * 2 : U32),lo,hi,size,runs,k,w,h)
 
 def choose(ok: Bool, old: Image, s: B.State, marks: List<&2,W.Mark>, a: U32, b: U32,
   +w: U32, +h: U32, runs: List<&2,R.Run>) -> V.Frame:
@@ -164,16 +227,18 @@ def choose(ok: Bool, old: Image, s: B.State, marks: List<&2,W.Mark>, a: U32, b: 
       +depth = R.depth(w,h)
       V.repaint(V.toolbar(old,2,6n+depth),s,2,w,h,depth,runs)
 
-# Callers verify unchanged geometry, route and toolbar. Exclude pages
-# with images, provisional styles and the reader's fixed progress bar.
+# Callers verify unchanged geometry, route and toolbar. A gallery scan
+# can finish without changing any pixels. A new bitmap invalidates the
+# overlap even if it arrived in the same batch as the wheel event.
 def draw(scroll: Bool, keep: Bool, before: B.State, old: Image, +s: B.State, fs: F.Fonts, u: U32, +w: U32,
   +h: U32, after: Bool, runs: List<&2,R.Run>) -> V.Frame:
   match scroll keep before s u after:
-    case True{} True{} B.State{B.Page{+p,i,j,k,v},B.Reading{},c} B.State{B.Page{+q,W.Paper{d,W.Styled{z,marks,f,Nil{}},g},l,r,update},B.Reading{},cmd} 2 True{}:
+    case True{} True{} B.State{B.Page{+p,i,j,k,v},B.Reading{},c} B.State{B.Page{+q,W.Paper{d,W.Styled{z,marks,f,slots},g},l,r,update},B.Reading{},cmd} 2 True{}:
       +a = C.offset(p)
       +b = C.offset(q)
       +delta = ((U32.max(a,b) - U32.min(a,b)) * 2 : U32)
       same = U32.is_eq(H.focus(C.history(p)),H.focus(C.history(q)))
-      ok = same && V.same_update(v,update) && ((delta > 0) && (delta + 320 < h) : U32)
+      photos = U32.is_eq(G.version(W.gallery(i)),G.version(g))
+      ok = same && photos && V.same_update(v,update) && ((delta > 0) && (delta + 320 < h) : U32)
       choose(ok,old,s,marks,a,b,w,h,runs)
     case _ retain _ page scale fast: V.redraw(retain,old,page,fs,scale,w,h,fast,runs)

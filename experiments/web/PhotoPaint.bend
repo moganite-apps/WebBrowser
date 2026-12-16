@@ -31,3 +31,17 @@ def overlay(paper: W.Paper, img: Image, +top: U32, vh: U32, +u: U32, depth: Nat,
     case W.Paper{doc,c,G.State{cache,j,v}}:
       clip = ((top + Bool.pick(U32,note,98,L.bar())) * u : U32)
       render(G.visible(W.slots(c),top,(top + vh : U32)),cache,img,(top * u : U32),u,U32.shln(1,depth),w,h,clip)
+
+# In a 2x reading frame the shared band [lo,hi) already includes photos.
+# Select slots in logical document coordinates, clip the two new strips
+# in physical pixels, and keep the original source origin for both cuts.
+def edges(paper: W.Paper, img: Image, +top: U32, +size: U32, +w: U32, +h: U32, +lo: U32, +hi: U32) -> Image:
+  match paper:
+    case W.Paper{d,c,G.State{Nil{},j,v}}: img
+    case W.Paper{d,c,G.State{+cache,j,v}}:
+      +slots = W.slots(c)
+      +shift = (top * 2 : U32)
+      above = G.visible(slots,top,(top + lo / 2 - L.bar() : U32))
+      below = G.visible(slots,(top + hi / 2 - L.bar() : U32),(top + h / 2 - L.bar() : U32))
+      first = render(above,cache,img,shift,2,size,w,lo,(shift + L.bar() * 2 : U32))
+      render(below,cache,first,shift,2,size,w,h,(shift + hi : U32))

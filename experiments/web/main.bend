@@ -105,8 +105,10 @@ def step(win: Window, +w: U32, +h: U32, +program: String, +fs: F.Fonts, +u: U32,
   +fits = U32.is_eq(prev_w,w) && U32.is_eq(prev_h,h)
   +cfg : B.Config = B.Config{program,fs,(w / u : U32),P.height(h,u),u}
   +start = U32.is_zero(prev_h)
-  +poll = pending(s)
-  scroll = fits && Bool.not(poll)
+  poll = pending(s)
+  # A pending stylesheet may change layout. Image polls are safe to
+  # consider for reuse because Scroll.draw checks the gallery revision.
+  scroll = fits && Bool.not(B.queued(s))
   ready = resize(fits || (start && U32.is_eq((w / u : U32),800) && U32.is_eq((h / u : U32),560)),s,cfg)
   do IO<Unit>:
     out : Window & B.State & Bool & Bool <- batch(xs,(win,ready),cfg,poll,scroll)
