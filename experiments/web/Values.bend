@@ -1,6 +1,7 @@
 # A length is a unit tag and a non-negative magnitude in hundredths.
 # 0=px, 1=em, 2=rem, 3=%, 4=vh, 5=unitless line-height, 6=auto.
 import Base
+import ./Oklch.bend as O
 
 def invalid() -> U32:
   4294967295
@@ -67,6 +68,12 @@ def solid(s: String) -> U32:
       Bool.pick(U32,String.ends_with(tail,")"),channels(String.split(inside(tail),',')),invalid())
     case other: named(other)
 
+def css_color(s: String) -> U32:
+  match s:
+    case SCon{'o',SCon{'k',SCon{'l',SCon{'c',SCon{'h',SCon{'(',+tail}}}}}}:
+      Bool.pick(U32,String.ends_with(tail,")"),O.parse(inside(tail),invalid()),invalid())
+    case other: solid(other)
+
 def light(xs: List<&2,String>) -> U32:
   match xs:
     case a <> b <> Nil{}: solid(String.trim(a))
@@ -74,7 +81,7 @@ def light(xs: List<&2,String>) -> U32:
 
 def color(+s: String) -> U32:
   Bool.pick(U32,String.starts_with(s,"light-dark(") && String.ends_with(s,")"),
-    light(String.split(inside(String.drop(s,11n)),',')),solid(s))
+    light(String.split(inside(String.drop(s,11n)),',')),css_color(s))
 
 def unit(s: String, +v: U32, line: Bool) -> U32:
   match s:

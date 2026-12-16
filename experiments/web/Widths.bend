@@ -19,7 +19,7 @@ def nodes(fuel: Nat, xs: List<&2,Dom.Node>, out: List<&2,C.Node>) -> List<&2,C.N
     case 0n _: out
     case 1n+n Dom.TextNode{s,i} <> tail: nodes(n,tail,out)
     case 1n+n Dom.Element{tag,+attrs,children} <> tail:
-      classes = D.words(C.scan(H.attr(attrs,"class"),False{},0,""))
+      classes = D.words(C.scan(H.attr(attrs,"class"),False{},""))
       node : C.Node = C.Node{tag,H.attr(attrs,"id"),classes,True{}}
       nodes(n,List.append(&2,Dom.Node,children,tail),node <> out)
 

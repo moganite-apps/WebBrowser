@@ -1,4 +1,5 @@
 import Base
+import ./Values.bend as V
 import ./Media.bend as M
 import ./GridTemplate.bend as G
 import ./Declarations.bend as D
@@ -8,25 +9,24 @@ type Node is Data:
 
 type Part is Data:
   Part{tag: String, id: String, classes: List<&2,String>, link: Bool}
+  Root{}
   Child{}
   Bad{}
 
 type Rule is Data:
   Rule{selector: List<&2,Part>, rank: U32, props: List<&2,D.Prop>, widths: List<&2,M.Range>}
 
-# Preserve both braces for the conditional group parser.
-def scan(s: String, comment: Bool, +level: U32, rev: String) -> String:
+def space(+c: Char) -> Char:
+  Bool.pick(Char,Char.is_space(c),' ',c)
+
+# Inline styles and class attributes have no block structure.
+def scan(s: String, comment: Bool, rev: String) -> String:
   match s comment:
     case SNil{} _: String.reverse(rev)
-    case SCon{'/',SCon{'*',t}} False{}: scan(t,True{},level,rev)
-    case SCon{'*',SCon{'/',t}} True{}: scan(t,False{},level,rev)
-    case SCon{c,t} True{}: scan(t,True{},level,rev)
-    case SCon{'{',t} False{}:
-      scan(t,False{},(level + 1 : U32),SCon{'{',rev})
-    case SCon{'}',t} False{}:
-      scan(t,False{},(U32.max(1,level) - 1 : U32),SCon{'}',rev})
-    case SCon{+c,t} False{}:
-      scan(t,False{},level,SCon{Bool.pick(Char,Char.is_space(c),' ',c),rev})
+    case SCon{'/',SCon{'*',t}} False{}: scan(t,True{},rev)
+    case SCon{'*',SCon{'/',t}} True{}: scan(t,False{},rev)
+    case SCon{c,t} True{}: scan(t,True{},rev)
+    case SCon{c,t} False{}: scan(t,False{},SCon{space(c),rev})
 
 # Unescaped CSS identifiers. Keep class and ID case intact, including
 # non-ASCII characters. Numbers can occur after the initial character.
@@ -72,7 +72,8 @@ def simple(s: String) -> Part:
   match s:
     case SCon{'.',t}: read_part(t,'.',"",Part{"","",[],False{}})
     case SCon{'#',t}: read_part(t,'#',"",Part{"","",[],False{}})
-    case SCon{':',t}: read_part(t,':',"",Part{"","",[],False{}})
+    case SCon{':',+t}:
+      Bool.pick(Part,String.eq(String.to_lower(t),"root"),Root{},read_part(t,':',"",Part{"","",[],False{}}))
     case other: read_part(other,'t',"",Part{"","",[],False{}})
 
 # Rightmost compound first. A Child marker consumes no specificity
@@ -100,6 +101,7 @@ def score(xs: List<&2,Part>, +count: U32, +n: U32) -> U32:
     case Nil{} _: n
     case Child{} <> tail _: score(tail,count,n)
     case _ 4: 0
+    case Root{} <> rest _: score(rest,(count + 1 : U32),(n + 8 : U32))
     case Part{+tag,id,cs,link} <> rest _:
       a = Bool.pick(U32,String.is_empty(tag) || String.eq(tag,"*"),0,1)
       b = U32.from_nat(List.length(&2,String,cs))
@@ -134,15 +136,12 @@ def block(xs: List<&2,String>, acc: List<&2,Rule>) -> List<&2,Rule>:
   match xs:
     case names <> body <> Nil{}:
       # Never apply just the first few selectors of an oversized reset.
-      +selectors = List.take(&2,String,String.split(names_after(String.split(names,';')),','),9n)
+      +text = names_after(String.split(names,';'))
+      +selectors = List.take(&2,String,String.split(text,','),9n)
+      limit = Bool.pick(Nat,String.eq(String.to_lower(String.trim(text)),":root"),96n,64n)
       fits = Nat.is_le(List.length(&2,String,selectors),8n)
-      group(Bool.pick(List<&2,String>,fits,selectors,[]),D.parse(body),acc)
+      group(Bool.pick(List<&2,String>,fits,selectors,[]),D.limited(body,limit),acc)
     case _: acc
-
-def rules(xs: List<&2,String>, acc: List<&2,Rule>) -> List<&2,Rule>:
-  match xs:
-    case Nil{}: acc
-    case s <> rest: rules(rest,block(String.split(s,'{'),acc))
 
 # Preserve each rule's original position. Unknown groups use the empty
 # condition, so a nested style can never escape its enclosing block.
@@ -161,6 +160,7 @@ type Scope is Data:
 
 def enter(xs: List<&2,String>, s: Scope) -> Scope:
   match xs s:
+    case name <> body <> Nil{} Scope{Nil{},stack,out}: Scope{[],stack,out}
     case name <> body <> Nil{} Scope{+w,stack,out}:
       fresh = restrict(block([name,body],[]),w)
       Scope{w,stack,List.append(&2,Rule,fresh,out)}
@@ -171,15 +171,25 @@ def enter(xs: List<&2,String>, s: Scope) -> Scope:
     case _ Scope{w,prev <> stack,out}: Scope{prev,stack,out}
     case _ current: current
 
-def scoped(xs: List<&2,String>, s: Scope) -> List<&2,Rule>:
-  match xs s:
-    case Nil{} Scope{w,stack,out}: out
-    case chunk <> rest current: scoped(rest,enter(String.split(chunk,'{'),current))
+def result(s: Scope) -> List<&2,Rule>:
+  Scope{w,stack,out} = s
+  out
 
-def collect_blocks(nested: Bool, blocks: List<&2,String>) -> List<&2,Rule>:
-  match nested:
-    case False{}: rules(blocks,[])
-    case True{}: scoped(blocks,Scope{[M.all()],[],[]})
+def close(rev: String, fields: List<&2,String>, s: Scope) -> Scope:
+  enter(List.reverse(&2,String,String.reverse(rev) <> fields),s)
+
+# Split the bounded source while stripping comments. Stop immediately at
+# the last usable block instead of normalizing the rest of a large sheet.
+def sheet(s: String, comment: Bool, +left: U32, rev: String, fields: List<&2,String>, scope: Scope) -> List<&2,Rule>:
+  match s comment left:
+    case SNil{} _ _: result(close(rev,fields,scope))
+    case SCon{'/',SCon{'*',t}} False{} _: sheet(t,True{},left,rev,fields,scope)
+    case SCon{'*',SCon{'/',t}} True{} _: sheet(t,False{},left,rev,fields,scope)
+    case SCon{c,t} True{} _: sheet(t,True{},left,rev,fields,scope)
+    case SCon{'{',t} False{} _: sheet(t,False{},left,"",String.reverse(rev) <> fields,scope)
+    case SCon{'}',t} False{} 1: result(close(rev,fields,scope))
+    case SCon{'}',t} False{} n: sheet(t,False{},(n - 1 : U32),"",[],close(rev,fields,scope))
+    case SCon{c,t} False{} _: sheet(t,False{},left,SCon{space(c),rev},fields,scope)
 
 def active(xs: List<&2,Rule>, +w: U32) -> List<&2,Rule>:
   match xs:
@@ -194,9 +204,7 @@ def higher(a: Rule, b: Rule) -> Bool:
   (x >= y : U32)
 
 def unsorted(s: String) -> List<&2,Rule>:
-  +text = scan(String.take(s,32768n),False{},0,"")
-  blocks = List.take(&2,String,String.split(text,'}'),128n)
-  List.take(&2,Rule,collect_blocks(String.contains(text,"@"),blocks),192n)
+  List.take(&2,Rule,sheet(String.take(s,32768n),False{},128,"",[],Scope{[M.all()],[],[]}),192n)
 
 def parse(s: String) -> List<&2,Rule>:
   List.sort(~Rule,~higher,active(unsorted(s),800))
@@ -208,6 +216,7 @@ def has_classes(xs: List<&2,String>, +actual: List<&2,String>) -> Bool:
 
 def fits(p: Part, n: Node) -> Bool:
   match p n:
+    case Root{} Node{tag,id,classes,link}: String.eq(tag,"html")
     case Part{+t,+i,cs,l} Node{tag,id,actual,link}:
       (String.is_empty(t) || String.eq(t,"*") || String.eq(t,tag))
         && (String.is_empty(i) || String.eq(i,id))
@@ -258,14 +267,16 @@ def winner(xs: List<&2,D.Prop>, +key: String, +best: U32, +priority: U32) -> U32
   match xs priority:
     case _ 2: best
     case Nil{} _: best
-    case D.Columns{t,i} <> tail r: winner(tail,key,best,r)
+    case D.Prop{k,v,False{}} <> tail 1: winner(tail,key,best,1)
     case D.Prop{k,v,i} <> tail +rank:
       +score = (1 + Bool.to_u32(i) : U32)
       +use = (score > rank : U32) && String.eq(k,key)
       winner(tail,key,Bool.pick(U32,use,v,best),Bool.pick(U32,use,score,rank))
+    case _ <> tail r: winner(tail,key,best,r)
 
-def get(xs: List<&2,D.Prop>, key: String, fallback: U32) -> U32:
-  winner(xs,key,fallback,0)
+def get(xs: List<&2,D.Prop>, key: String, +fallback: U32) -> U32:
+  +v = winner(xs,key,fallback,0)
+  Bool.pick(U32,U32.is_eq(v,V.invalid()),fallback,v)
 
 # Like winner, take the first normal rule unless an important rule wins.
 def columns(xs: List<&2,D.Prop>, best: Maybe<&2,G.Template>) -> G.Template:

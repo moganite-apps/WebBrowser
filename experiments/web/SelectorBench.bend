@@ -31,14 +31,14 @@ def theme(+plain: Bool) -> String:
     ++ Bool.pick(String,plain,".grape",".trip.grape") ++ "{background:#eadcf1}"
     ++ Bool.pick(String,plain,".see","main.trails>article.trip>a:link.see") ++ "{color:#183e36;font-weight:bold}"
 
-def guide(plain: Bool) -> String:
+def themed(css: String) -> String:
   "<style>body{margin:0;background:#fcfaf3;color:#19332e;font-size:15px;line-height:20px}"
     ++ "h1,h2,p,a{margin:0}a{font-size:14px;color:#56736c}nav{display:flex;align-items:center;"
     ++ "justify-content:space-between;padding:12px 24px}.logo{font-size:23px;line-height:30px;font-weight:bold}"
     ++ ".label{font-size:12px;line-height:16px;font-weight:bold}header{display:flex;flex-direction:column}"
     ++ "h1{font-size:34px;line-height:42px}h2{font-size:23px;line-height:28px}"
     ++ "main{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;padding:0 24px}"
-    ++ "article{display:flex;flex-direction:column}" ++ theme(plain) ++ "</style>"
+    ++ "article{display:flex;flex-direction:column}" ++ css ++ "</style>"
     ++ "<body><nav id='guia' class='mast'><p class='logo'>Atlas</p><a class='active' href='/br'>Brasil</a></nav>"
     ++ "<header class='compact hero'><h1>Brasil de perto</h1><p>Seis paradas para um fim de semana.</p></header>"
     ++ "<main class='trails' id='rotas'>"
@@ -49,6 +49,9 @@ def guide(plain: Bool) -> String:
     ++ card("grape","05   /   RIO DE JANEIRO","Paraty","Ruas de pedra entre a serra e a baía.","paraty")
     ++ card("leaf","06   /   PARÁ","Belém","Frutas e temperos nas bancas do Ver-o-Peso.","belem")
     ++ "</main></body>"
+
+def guide(plain: Bool) -> String:
+  themed(theme(plain))
 
 def links(n: Nat) -> String:
   match n:

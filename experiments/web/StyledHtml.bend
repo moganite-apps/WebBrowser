@@ -1,5 +1,6 @@
 # Compute the cascade while the DOM still has selectors and ancestry.
 import Base
+import ./Variables.bend as Vars
 import ./StylePool.bend as P
 import ./Widths.bend as W
 import ./InlineSource.bend as I
@@ -17,7 +18,7 @@ import element-html@0.1.0.2/dom.bend as Dom
 import bend-kit-url@0.4.1.0/url.bend as U
 
 type Context is Data:
-  Context{style: S.Style, path: List<&2,C.Node>, prefix: String, box: String, options: String, depth: U32, separate: Bool, cell_padding: U32}
+  Context{style: S.Style, path: List<&2,C.Node>, prefix: String, box: String, options: String, depth: U32, separate: Bool, cell_padding: U32, env: List<&2,Vars.Binding>}
 
 def has_href(attrs: List<&2,Dom.Attr>) -> Bool:
   match attrs:
@@ -59,11 +60,14 @@ def box_key(group: Bool, pool: P.Pool, s: S.Style) -> P.Code:
     case False{}: P.Code{"",pool}
 
 def context(+tag: String, +a: List<&2,Dom.Attr>, parent: Context, rules: List<&2,C.Rule>, pool: P.Pool) -> Bound:
-  Context{+old,+path,prev,bk,opts,+depth,sep,parent_pad} = parent
-  +here : List<&2,C.Node> = C.Node{tag,H.attr(a,"id"),D.words(C.scan(H.attr(a,"class"),False{},0,"")),hyperlink(tag,a)} <> List.take(&2,C.Node,path,15n)
-  local = D.parse(C.scan(String.take(H.attr(a,"style"),4096n),False{},0,""))
+  Context{+old,+path,prev,bk,opts,+depth,sep,parent_pad,inherited} = parent
+  +here : List<&2,C.Node> = C.Node{tag,H.attr(a,"id"),D.words(C.scan(H.attr(a,"class"),False{},"")),hyperlink(tag,a)} <> List.take(&2,C.Node,path,15n)
+  local = D.parse(C.scan(String.take(H.attr(a,"style"),4096n),False{},""))
   +pad = Table.padding(tag,a,parent_pad)
-  cascade = List.append(&2,D.Prop,local,C.collect(rules,here))
+  +matched = List.append(&2,D.Prop,local,C.collect(rules,here))
+  +computed = D.compute(D.dynamic(matched),matched,inherited)
+  env = D.environment(computed)
+  cascade = D.props(computed)
   +props = List.append(&2,D.Prop,cascade,Table.defaults(tag,a,pad,path))
   +style = S.compute(tag,props,old)
   +rel = U32.is_eq(C.get(props,"position",0),1)
@@ -78,22 +82,22 @@ def context(+tag: String, +a: List<&2,Dom.Attr>, parent: Context, rules: List<&2
   +box_pair = box_key(group,updated,style)
   box = P.key(box_pair)
   after = P.updated(box_pair)
-  Bound{Context{style,here,prefix,box,table ++ Flex.prepare(group,props,mode,rel),(depth + 1 : U32),separate,pad},after}
+  Bound{Context{style,here,prefix,box,table ++ Flex.prepare(group,props,mode,rel),(depth + 1 : U32),separate,pad,env},after}
 
 def box(c: Context) -> String:
-  Context{s,p,k,z,o,d,b,pad} = c
+  Context{s,p,k,z,o,d,b,pad,env} = c
   z
 
 def look(c: Context) -> S.Style:
-  Context{s,p,k,z,o,d,b,pad} = c
+  Context{s,p,k,z,o,d,b,pad,env} = c
   s
 
 def key(c: Context) -> String:
-  Context{s,p,k,z,o,d,b,pad} = c
+  Context{s,p,k,z,o,d,b,pad,env} = c
   k
 
 def options(c: Context) -> String:
-  Context{s,p,k,z,o,d,b,pad} = c
+  Context{s,p,k,z,o,d,b,pad,env} = c
   o
 
 type Frame is Data:
@@ -103,7 +107,7 @@ type Walk is Data:
   Walk{stack: List<&2,Frame>, rows: I.Rows}
 
 def block(c: Context) -> Bool:
-  Context{s,p,k,z,o,d,b,pad} = c
+  Context{s,p,k,z,o,d,b,pad,env} = c
   b
 
 def restore(back: Maybe<&2,I.Owner>, close: Bool, r: I.Rows) -> I.Rows:
@@ -198,7 +202,7 @@ def walk(fuel: Nat, todo: Walk, +rules: List<&2,C.Rule>, +base: Pic.Site, +body:
       walk(n,bounded(I.full(r),stack,r,body,next),rules,base,body,Bool.pick(P.Pool,hide,pool,updated))
 
 def records(+doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>, pool: P.Pool) -> Batch:
-  root : Context = Context{S.initial(),[],"","","",0,False{},1}
+  root : Context = Context{S.initial(),[],"","","",0,False{},1,[]}
   +html = bound_value(context("html",Dom.attrs_of(doc),root,rules,P.Off{}))
   +node = Parse.body(doc)
   +body = bound_value(context("body",Dom.attrs_of(node),html,rules,P.Off{}))

@@ -1,12 +1,15 @@
 import Base
+import ./Variables.bend as X
 import ./GridTemplate.bend as G
 import ./Values.bend as V
 
-# Only typed, supported values enter the cascade. Expand shorthands before
-# comparing importance and specificity against individual longhands.
+# Defer whole-value references until selectors and inheritance are known.
+# Expand shorthands in place so they retain their cascade position.
 type Prop is Data:
   Prop{key: String, value: U32, important: Bool}
   Columns{template: G.Template, important: Bool}
+  Define{binding: X.Binding, important: Bool}
+  Use{key: String, expr: X.Expr, important: Bool}
 
 def token(s: String) -> Bool:
   Bool.not(String.is_empty(s))
@@ -219,11 +222,20 @@ def dispatch(key: String, original: String, s: String, i: Bool) -> List<&2,Prop>
 def property(+key: String, s: String, i: Bool) -> List<&2,Prop>:
   dispatch(key,key,s,i)
 
+def declaration(defines: Bool, uses: Bool, k: String, +s: String, i: Bool) -> List<&2,Prop>:
+  match defines uses:
+    case True{} _: [Define{X.Binding{k,X.definition(s)},i}]
+    case _ True{}: [Use{String.to_lower(k),X.parse(5n,Some{s},True{}),i}]
+    case _ _: property(String.to_lower(k),String.to_lower(s),i)
+
+def read(+k: String, +s: String, i: Bool) -> List<&2,Prop>:
+  declaration(X.custom(k),X.function(s),k,s,i)
+
 def flags(k: String, xs: List<&2,String>) -> List<&2,Prop>:
   match xs:
-    case s <> Nil{}: property(k,String.trim(s),False{})
+    case s <> Nil{}: read(k,String.trim(s),False{})
     case s <> +bang <> Nil{}:
-      Bool.pick(List<&2,Prop>,String.eq(String.trim(bang),"important"),property(k,String.trim(s),True{}),[])
+      Bool.pick(List<&2,Prop>,String.eq(String.to_lower(String.trim(bang)),"important"),read(k,String.trim(s),True{}),[])
     case _: []
 
 def pair(xs: List<&2,String>) -> List<&2,Prop>:
@@ -237,5 +249,79 @@ def properties(xs: List<&2,String>, out: List<&2,Prop>) -> List<&2,Prop>:
     case s <> tail:
       properties(tail,List.append(&2,Prop,pair(String.split(s,':')),out))
 
+def limited(s: String, limit: Nat) -> List<&2,Prop>:
+  properties(List.take(&2,String,String.split(String.take(s,4096n),';'),limit),[])
+
 def parse(s: String) -> List<&2,Prop>:
-  properties(List.take(&2,String,String.split(String.to_lower(String.take(s,4096n)),';'),64n),[])
+  limited(s,64n)
+
+# Keep source order inside each priority and reuse the inherited list
+# when there are no local definitions.
+def dynamic(xs: List<&2,Prop>) -> Bool:
+  match xs:
+    case Nil{}: False{}
+    case Define{v,i} <> tail: True{}
+    case Use{k,e,i} <> tail: True{}
+    case p <> tail: dynamic(tail)
+
+def definitions(xs: List<&2,Prop>, high: List<&2,X.Binding>, normal: List<&2,X.Binding>) -> List<&2,X.Binding>:
+  match xs:
+    case Nil{}: List.append(&2,X.Binding,List.reverse(&2,X.Binding,high),List.reverse(&2,X.Binding,normal))
+    case Define{v,True{}} <> rest: definitions(rest,v <> high,normal)
+    case Define{v,False{}} <> rest: definitions(rest,high,v <> normal)
+    case p <> rest: definitions(rest,high,normal)
+
+# Missing or mistyped substitutions mask earlier declarations. Propagate
+# the normal default of each longhand instead of retrying the cascade.
+def defaults(k: String, original: String, +i: Bool) -> List<&2,Prop>:
+  match k:
+    case "background": [Prop{"background-color",V.invalid(),i}]
+    case "margin": [Prop{"margin-top",V.invalid(),i},Prop{"margin-right",V.invalid(),i},
+      Prop{"margin-bottom",V.invalid(),i},Prop{"margin-left",V.invalid(),i}]
+    case "padding": [Prop{"padding-top",V.invalid(),i},Prop{"padding-right",V.invalid(),i},
+      Prop{"padding-bottom",V.invalid(),i},Prop{"padding-left",V.invalid(),i}]
+    case "gap": [Prop{"row-gap",V.invalid(),i},Prop{"column-gap",V.invalid(),i}]
+    case "font": [Prop{"font-size",V.invalid(),i},Prop{"line-height",V.invalid(),i}]
+    case "flex": [Prop{"flex-grow",V.invalid(),i},Prop{"flex-shrink",V.invalid(),i},Prop{"flex-basis",V.invalid(),i}]
+    case "grid-template-columns": [Columns{G.single(),i}]
+    case _: [Prop{original,V.invalid(),i}]
+
+def reset(+k: String, i: Bool) -> List<&2,Prop>:
+  defaults(k,k,i)
+
+def checked(xs: List<&2,Prop>, k: String, i: Bool) -> List<&2,Prop>:
+  match xs:
+    case Nil{}: reset(k,i)
+    case ps: ps
+
+def typed(s: Maybe<&2,String>, +k: String, +i: Bool) -> List<&2,Prop>:
+  match s:
+    case None{}: reset(k,i)
+    case Some{v}: checked(property(k,String.to_lower(v),i),k,i)
+
+def resolve(xs: List<&2,Prop>, +env: List<&2,X.Binding>) -> List<&2,Prop>:
+  match xs:
+    case Nil{}: []
+    case Define{v,i} <> rest: resolve(rest,env)
+    case Use{k,expr,i} <> rest:
+      ps = typed(X.substitute(expr,env,X.Missing{}),k,i)
+      List.append(&2,Prop,ps,resolve(rest,env))
+    case p <> rest: p <> resolve(rest,env)
+
+type Computed is Data:
+  Computed{props: List<&2,Prop>, env: List<&2,X.Binding>}
+
+def compute(needed: Bool, +ps: List<&2,Prop>, parent: List<&2,X.Binding>) -> Computed:
+  match needed:
+    case False{}: Computed{ps,parent}
+    case True{}:
+      +env = X.extend(definitions(ps,[],[]),parent)
+      Computed{resolve(ps,env),env}
+
+def props(c: Computed) -> List<&2,Prop>:
+  Computed{ps,env} = c
+  ps
+
+def environment(c: Computed) -> List<&2,X.Binding>:
+  Computed{ps,env} = c
+  env
