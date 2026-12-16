@@ -1,5 +1,7 @@
 # Scroll stalls in dense pages
 
+These measurements describe 0.10.3. The [14 px follow-up](SUBTILE.md) covers exact reuse between tile boundaries.
+
 ## What happened
 
 In the [128-move runs](REGIONS.md#navigation-and-speed) both maxima occurred in round 10 on the paragraph page. The two processes ran consecutively. Movement 48 took 82 ms on 0.10.1 and movement 61 took 85 ms on 0.10.2. In the other eleven rounds these same positions took 6–7 and 5–9 ms respectively. The following two moves were also slow on both builds. There was no window, presentation, network or image decoding in either case.

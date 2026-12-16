@@ -34,13 +34,15 @@ def distance(kind: String) -> F32:
     case "small": 16.0
     case "medium": 48.0
     case "unaligned": 14.0
+    case "table": 14.0
+    case "tiny": 2.0
     case _: 128.0
 
 def start(args: List<String>, +fs: F.Fonts) -> IO(Unit):
   match args:
-    case _ <> kind <> mode <> Nil{}:
+    case _ <> +kind <> mode <> Nil{}:
       +cfg : B.Config = B.Config{"",fs,800,508,2}
-      +s = Table.load("inline",cfg)
+      +s = Table.load(Bool.pick(String,String.eq(kind,"table"),"table","inline"),cfg)
       do IO<Unit>:
         f : V.Frame <- IO.pure(V.Frame,Bench.draw(s,fs,[]))
         now : Nat <- IO.now()

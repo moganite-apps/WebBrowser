@@ -45,9 +45,17 @@ def main() -> IO(Unit):
     Q.assert(S.wheel(True{},wheel) && Bool.not(S.wheel(S.wheel(True{},Key{9,True{}}),wheel)),"mixed batch")
     +mask : D.Prims = D.PBlk{1024,1024,1,1,1,1,0.0,0.0,0.0,1.0,D.PNil{}}
     Q.assert(S.clear(mask,100,1128,1152) && Bool.not(S.clear(mask,101,1128,1152)),"overhanging mask")
+    +short : List<&2,F32> = path(16n,(0.0 - 14.0 : F32),path(16n,14.0,[]))
+    +mixed : List<&2,F32> = [(0.0 - 48.0 : F32),(0.0 - 2.0 : F32),(0.0 - 4.0 : F32),
+      (0.0 - 6.0 : F32),(0.0 - 8.0 : F32),(0.0 - 10.0 : F32),(0.0 - 12.0 : F32),
+      (0.0 - 14.0 : F32),(0.0 - 142.0 : F32),142.0,14.0,12.0,10.0,8.0,6.0,4.0,2.0,48.0]
+    sample(Bench.fixture("inline"),fs,1600,1120,2,short)
+    sample(Bench.fixture("table"),fs,1600,1120,2,short)
+    sample(Bench.fixture("inline"),fs,878,782,2,mixed)
+    sample(Bench.fixture("table"),fs,1446,998,2,mixed)
     sample(Bench.fixture("table"),fs,1600,1120,2,loop)
     sample(Bench.fixture("inline"),fs,1600,1120,2,loop)
     sample(Bench.fixture("inline"),fs,878,782,2,moves)
     sample(Bench.fixture("table"),fs,800,560,1,moves)
     sample(Bench.markup("<style>p{background:#efe8d7;text-decoration:underline;line-height:20px;font-size:20px}</style>","Ç"),fs,1446,998,2,moves)
-    IO.print("PASS every visible pixel on two round trips, partial edges, mixed offsets, underlines and 1x fallback")
+    IO.print("PASS every visible pixel on four round trips, partial edges, all even offsets modulo 16, underlines and 1x fallback")

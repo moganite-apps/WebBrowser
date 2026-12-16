@@ -63,6 +63,52 @@ def copy(+n: Nat, aligned: Bool, +band: Band, +x: U32, +y: U32, +size: U32) -> I
       Qua{copy(m,ok,band,x,y,s),copy(m,ok,band,r,y,s),copy(m,ok,band,x,b,s),copy(m,ok,band,r,b,s)}
     case _ _ Band{old,+full,delta,lo,hi}: Blit.tile(12n,old,full,x,(y + delta : U32),size,U32.is_eq(full,size))
 
+# A vertical shift cuts through two adjacent source squares. Stop at
+# equal solid neighbours. Otherwise descend locally to the first aligned
+# row and fold solid output again so repeated moves stay compact.
+# Only upper may leave a Pix for rows, and only if both colours match.
+def upper(a: Image, b: Image) -> Image:
+  match a b:
+    case Pix{+p} Pix{q}: Bool.pick(Image,U32.is_eq(p,q),Pix{p},Blit.quadrants(Pix{p}))
+    case img _: Blit.quadrants(img)
+
+def stack(first: Bool, a: Image, b: Image, c: Image, d: Image) -> Image:
+  match first:
+    case True{}: V.join(a,b,c,d)
+    case False{}: V.join(c,d,a,b)
+
+def rows(n: Nat, a: Image, b: Image, +delta: U32, +half: U32, center: Bool) -> Image:
+  match n a b center:
+    case _ Pix{p} _ _: Pix{p}
+    case _ Qua{p,q,r,s} Qua{t,u,v,w} True{}: V.join(r,s,t,u)
+    case 1n++m Qua{p,q,+r,+s} Qua{+t,+u,v,w} False{}:
+      +first = (delta < half : U32)
+      +d = (delta % half : U32)
+      +h = (half / 2 : U32)
+      +mid = U32.is_eq(d,h)
+      +l = Bool.pick(Image,first,r,v)
+      +right = Bool.pick(Image,first,s,w)
+      nw = rows(m,upper(Bool.pick(Image,first,p,t),l),Blit.quadrants(l),d,h,mid)
+      ne = rows(m,upper(Bool.pick(Image,first,q,u),right),Blit.quadrants(right),d,h,mid)
+      sw = rows(m,upper(r,t),Blit.quadrants(t),d,h,mid)
+      se = rows(m,upper(s,u),Blit.quadrants(u),d,h,mid)
+      stack(first,nw,ne,sw,se)
+    case _ img _ _: img
+
+def reuse(n: Nat, aligned: Bool, +band: Band, +x: U32, y: U32, +size: U32) -> Image:
+  match aligned band:
+    case True{} Band{old,full,delta,lo,hi}:
+      copy(n,U32.is_zero((delta % size : U32)),band,x,y,size)
+    case False{} Band{+old,+full,delta,lo,hi}:
+      # tile follows the containing square. The overlap guard keeps both
+      # lookups inside the old frame, including for an upward scroll.
+      +top = (y + delta : U32)
+      +d = (top % size : U32)
+      +h = (size / 2 : U32)
+      a = Blit.tile(12n,old,full,x,top,size,False{})
+      +b = Blit.tile(12n,old,full,x,(top + size : U32),size,False{})
+      rows(n,upper(a,b),Blit.quadrants(b),d,h,U32.is_eq(d,h))
+
 def zone(b: Band, x: U32, +y: U32, +size: U32, w: U32, h: U32) -> U32:
   Band{old,full,delta,+lo,+hi} = b
   +bottom = (y + size : U32)
@@ -76,7 +122,7 @@ def render(+k: Nat, code: U32, +band: Band, +idx: Regions.Index, +x: U32, +y: U3
     case _ 1:
       Band{old,full,delta,lo,hi} = band
       +s = U32.shln(64,k)
-      copy(6n+k,U32.is_zero((delta % s : U32)),band,x,y,s)
+      reuse(6n+k,U32.is_zero((delta % 16 : U32)),band,x,y,s)
     case 2n++m 3:
       +s = U32.shln(128,m)
       +r = (x + s : U32)
@@ -128,6 +174,6 @@ def draw(scroll: Bool, keep: Bool, before: B.State, old: Image, +s: B.State, fs:
       +b = C.offset(q)
       +delta = ((U32.max(a,b) - U32.min(a,b)) * 2 : U32)
       same = U32.is_eq(H.focus(C.history(p)),H.focus(C.history(q)))
-      ok = same && V.same_update(v,update) && U32.is_zero((delta % 16 : U32)) && ((delta > 0) && (delta + 320 < h) : U32)
+      ok = same && V.same_update(v,update) && ((delta > 0) && (delta + 320 < h) : U32)
       choose(ok,old,s,marks,a,b,w,h,runs)
     case _ retain _ page scale fast: V.redraw(retain,old,page,fs,scale,w,h,fast,runs)
