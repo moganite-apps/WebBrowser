@@ -70,9 +70,29 @@ def stripes(n: Nat) -> Bool:
         && U32.is_eq(Pixel.pixel(6n,out,0,cut),2) && U32.is_eq(Pixel.pixel(6n,out,63,cut),2)
         && stripes(k)
 
+# Each position has its own colour. Check every pixel of an 8 px
+# square cut from two adjacent squares, including both quarter shifts.
+def pattern(n: Nat, +x: U32, +y: U32) -> Image:
+  match n:
+    case 0n: Pix{(y * 16 + x : U32)}
+    case 1n++m:
+      +s = U32.shln(1,m)
+      +r = (x + s : U32)
+      +b = (y + s : U32)
+      Qua{pattern(m,x,y),pattern(m,r,y),pattern(m,x,b),pattern(m,r,b)}
+
+def cuts(n: Nat, +src: Image) -> Bool:
+  match n:
+    case 0n: True{}
+    case 1n++m:
+      +d = (1 + U32.from_nat(m) : U32)
+      tile = S.reuse(3n,False{},S.Band{src,16,d,0,8},0,0,8)
+      U32.is_zero(Q.diff(3n,tile,pattern(3n,0,d),0,0,8,8)) && cuts(m,src)
+
 def main() -> IO(Unit):
   do IO<Unit>:
     +fs : F.Fonts <- F.prepared("build/reader/")
+    Q.assert(cuts(7n,pattern(4n,0,0)),"shifted image pattern")
     Q.assert(bounds(),"edge mask or box margin")
     Q.assert(stripes(63n),"solid seam")
     IO.print("PASS partial cells, translated masks and all 63 stripe boundaries")
@@ -87,6 +107,15 @@ def main() -> IO(Unit):
     +mixed : List<&2,F32> = [(0.0 - 48.0 : F32),(0.0 - 2.0 : F32),(0.0 - 4.0 : F32),
       (0.0 - 6.0 : F32),(0.0 - 8.0 : F32),(0.0 - 10.0 : F32),(0.0 - 12.0 : F32),
       (0.0 - 14.0 : F32),(0.0 - 142.0 : F32),142.0,14.0,12.0,10.0,8.0,6.0,4.0,2.0,48.0]
+    # Straddle the 64, 128 and 512 px boundaries in both directions.
+    # The 798 px move fits the overlap guard and 800 px falls back.
+    +edges : List<&2,F32> = [(0.0 - 62.0 : F32),62.0,(0.0 - 64.0 : F32),64.0,(0.0 - 66.0 : F32),66.0,
+      (0.0 - 126.0 : F32),126.0,(0.0 - 128.0 : F32),128.0,(0.0 - 130.0 : F32),130.0,
+      (0.0 - 256.0 : F32),256.0,(0.0 - 510.0 : F32),510.0,(0.0 - 512.0 : F32),512.0,
+      (0.0 - 514.0 : F32),514.0,(0.0 - 798.0 : F32),798.0,(0.0 - 800.0 : F32),800.0]
+    sample(Bench.fixture("table"),fs,1600,1120,2,edges)
+    sample(Bench.fixture("inline"),fs,978,914,2,edges)
+    IO.print("PASS 48 boundary and fallback frames against full draws")
     sample(Bench.fixture("inline"),fs,1600,1120,2,short)
     sample(Bench.fixture("table"),fs,1600,1120,2,short)
     sample(Bench.fixture("inline"),fs,878,782,2,mixed)

@@ -71,7 +71,7 @@ On the separate baseline probe, round 3 of the 128-movement Grid run hit 19 and 
 | `g0trace` | 11 | 14 | 146 | 30 | 314 | 1,952 | 3 | 1,856 |
 | `g2trace` | 5 | 9 | 131 | 26 | 209 | 1,168 | 0 | 1,380 |
 
-Raster and the final interval accounted for 88% of the baseline total. Across the 12 first and last returns (192 movements each), the final interval grew from 169 to 321 ms on the baseline, and from 130 to 212 ms after the change. This is the largest remaining source of growth. The probe cannot separate deallocation, composition and time off CPU inside that interval.
+Raster and the final interval accounted for 88% of the baseline total. Across the 12 first and last returns (192 movements each), the final interval grew from 169 to 321 ms on the baseline, and from 130 to 212 ms after the change. This is the largest remaining source of growth. The probe cannot separate deallocation, composition and time off CPU inside that interval. The [frame release experiment](FRAME-RELEASE.md) measures the cost of dropping the previous image separately and compares 16 consecutive round trips.
 
 ## Reproduce offline
 

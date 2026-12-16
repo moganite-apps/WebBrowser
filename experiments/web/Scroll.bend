@@ -88,11 +88,32 @@ def stack(first: Bool, a: Image, b: Image, c: Image, d: Image) -> Image:
     case True{}: V.join(a,b,c,d)
     case False{}: V.join(c,d,a,b)
 
+type Parts is Data:
+  Four{nw: Image, ne: Image, sw: Image, se: Image}
+
+def parts(img: Image) -> Parts:
+  match img:
+    case Pix{+p}: Four{Pix{p},Pix{p},Pix{p},Pix{p}}
+    case Qua{a,b,c,d}: Four{a,b,c,d}
+
+# For a quarter-square shift, two neighbouring output squares share one
+# middle source square. Split it once and use both halves directly.
+def quarter(a: Parts, b: Parts, c: Parts, x: Parts, y: Parts, z: Parts) -> Image:
+  Four{a0,a1,a2,a3} = a
+  Four{b0,b1,b2,b3} = b
+  Four{c0,c1,c2,c3} = c
+  Four{x0,x1,x2,x3} = x
+  Four{y0,y1,y2,y3} = y
+  Four{z0,z1,z2,z3} = z
+  V.join(V.join(a2,a3,b0,b1),V.join(x2,x3,y0,y1),V.join(b2,b3,c0,c1),V.join(y2,y3,z0,z1))
+
 def rows(n: Nat, a: Image, b: Image, +delta: U32, +half: U32, center: Bool) -> Image:
-  match n a b center:
-    case k Pix{+p} Pix{+q} mid: solid(U32.is_eq(p,q),k,p,q,delta,half,mid)
-    case _ Qua{p,q,r,s} Qua{t,u,v,w} True{}: V.join(r,s,t,u)
-    case 1n++m Qua{p,q,+r,+s} Qua{+t,+u,v,w} False{}:
+  match n a b delta half center:
+    case k Pix{+p} Pix{+q} _ _ mid: solid(U32.is_eq(p,q),k,p,q,delta,half,mid)
+    case _ Qua{p,q,r,s} Qua{t,u,v,w} _ _ True{}: V.join(r,s,t,u)
+    case _ Qua{p,q,r,s} Qua{t,u,v,w} 2 4 False{}: quarter(parts(p),parts(r),parts(t),parts(q),parts(s),parts(u))
+    case _ Qua{p,q,r,s} Qua{t,u,v,w} 6 4 False{}: quarter(parts(r),parts(t),parts(v),parts(s),parts(u),parts(w))
+    case 1n++m Qua{p,q,+r,+s} Qua{+t,+u,v,w} _ _ False{}:
       +first = (delta < half : U32)
       +d = (delta % half : U32)
       +h = (half / 2 : U32)
@@ -105,8 +126,8 @@ def rows(n: Nat, a: Image, b: Image, +delta: U32, +half: U32, center: Bool) -> I
       se = rows(m,s,u,d,h,mid)
       stack(first,nw,ne,sw,se)
     # At most one solid neighbour needs expanding at each level.
-    case 1n+m left right mid: rows(m,Blit.quadrants(left),Blit.quadrants(right),delta,half,mid)
-    case 0n img _ _: img
+    case 1n+m left right _ _ mid: rows(m,Blit.quadrants(left),Blit.quadrants(right),delta,half,mid)
+    case 0n img _ _ _ _: img
 
 def reuse(+n: Nat, aligned: Bool, +band: Band, +x: U32, y: U32, +size: U32) -> Image:
   match aligned band:
@@ -132,6 +153,25 @@ def zone(b: Band, x: U32, +y: U32, +size: U32, w: U32, h: U32) -> U32:
 def edge(b: Band, x: U32, +y: U32, +size: U32, w: U32, h: U32) -> U32:
   Bool.pick(U32,(y + size <= L.bar() * 2 : U32),0,zone(b,x,y,size,w,h))
 
+# One region lookup for a whole boundary cell. Only split the part
+# crossing the overlap, toolbar or bottom edge, down to 16 px tiles.
+def border(+k: Nat, code: U32, +band: Band, +ps: D.Prims, +x: U32, +y: U32, +w: U32, +h: U32) -> Image:
+  match k code:
+    case _ 0: Pix{0}
+    case _ 1:
+      Band{old,full,delta,lo,hi} = band
+      reuse(4n+k,U32.is_zero((delta % 16 : U32)),band,x,y,U32.shln(16,k))
+    case 0n _: D.Tile.go(ps,x,y,Pix{0})
+    case 1n++m _:
+      +s = U32.shln(16,m)
+      +r = (x + s : U32)
+      +b = (y + s : U32)
+      nw = border(m,edge(band,x,y,s,w,h),band,ps,x,y,w,h)
+      ne = border(m,edge(band,r,y,s,w,h),band,ps,r,y,w,h)
+      sw = border(m,edge(band,x,b,s,w,h),band,ps,x,b,w,h)
+      se = border(m,edge(band,r,b,s,w,h),band,ps,r,b,w,h)
+      V.join(nw,ne,sw,se)
+
 def render(+k: Nat, code: U32, +band: Band, +idx: Regions.Index, +x: U32, +y: U32, +w: U32, +h: U32) -> Image:
   match k code:
     case _ 0: Pix{0}
@@ -150,10 +190,11 @@ def render(+k: Nat, code: U32, +band: Band, +idx: Regions.Index, +x: U32, +y: U3
         render(m,edge(band,x,b,s,w,h),band,idx,x,b,w,h)
         render(m,edge(band,r,b,s,w,h),band,idx,r,b,w,h)
       Qua{nw,ne,sw,se}
+    case 0n _: border(2n,3,band,Regions.region(idx,x,y,64,w,h),x,y,w,h)
     case _ _: V.area(k,False{},idx,x,y,w,h)
 
-# Only whole 64 px cells are reused. A partial cell needs all its ink,
-# even when the logical overlap begins or ends inside that cell.
+# Be conservative at the edges. Keep the original ink for a whole
+# boundary cell even when some of its smaller tiles can be reused.
 def exposed(band: Band, idx: Regions.Index) -> Regions.Index:
   Band{old,size,delta,lo,hi} = band
   Regions.edges(idx,((lo + 63) / 64 * 64 : U32),(hi / 64 * 64 : U32))
