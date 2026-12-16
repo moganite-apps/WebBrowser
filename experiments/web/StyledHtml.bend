@@ -1,5 +1,6 @@
 # Compute the cascade while the DOM still has selectors and ancestry.
 import Base
+import ./Widths.bend as W
 import ./InlineSource.bend as I
 import ./TableSource.bend as Table
 import ./Sheets.bend as X
@@ -130,10 +131,17 @@ def bounded(stop: Bool, stack: List<&2,Frame>, r: I.Rows, body: String, next: Wa
     case False{}: next
     case True{}: Walk{[],limit(stack,r,body)}
 
-def walk(fuel: Nat, todo: Walk, +rules: List<&2,C.Rule>, +base: Pic.Site, +body: String) -> String:
+def output_lines(rows: H.Rows) -> List<&2,String>:
+  H.Rows{tag,pieces,xs,n} = rows
+  List.reverse(&2,String,xs)
+
+def finish(+r: I.Rows) -> List<&2,String>:
+  output_lines(I.results(I.flush(r,I.owner(r))))
+
+def walk(fuel: Nat, todo: Walk, +rules: List<&2,C.Rule>, +base: Pic.Site, +body: String) -> List<&2,String>:
   match fuel todo:
-    case 0n Walk{xs,r}: I.finish(limit(xs,r,body))
-    case _ Walk{Nil{},r}: I.finish(r)
+    case 0n Walk{xs,r}: finish(limit(xs,r,body))
+    case _ Walk{Nil{},r}: finish(r)
     case 1n+n Walk{Frame{Nil{},p,back,close,to} <> rest,r}:
       walk(n,Walk{rest,restore(back,close,r)},rules,base,body)
     case 1n+n Walk{Frame{Dom.TextNode{s,id} <> tail,+p,back,close,+to} <> rest,+r}:
@@ -147,7 +155,7 @@ def walk(fuel: Nat, todo: Walk, +rules: List<&2,C.Rule>, +base: Pic.Site, +body:
       next = element(hide,tag,attrs,xs,stack,r,child,base,to)
       walk(n,bounded(I.full(r),stack,r,body,next),rules,base,body)
 
-def styled(+doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>) -> String:
+def records(+doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>) -> List<&2,String>:
   root : Context = Context{S.initial(),[],"","",0,False{},1}
   +html = context("html",Dom.attrs_of(doc),root,rules)
   +node = Parse.body(doc)
@@ -159,8 +167,16 @@ def styled(+doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>) -> String:
   first = Bool.pick(I.Rows,wrap,I.start(rows,start,options(body)),rows)
   stack : List<&2,Frame> = [Frame{Dom.children_of(node),body,Some{own},wrap,I.Link{"",0}}]
   +out = walk(65536n,Walk{stack,first},rules,base,start)
-  hidden = S.hidden(look(html)) || S.hidden(look(body)) || String.is_empty(out)
-  Bool.pick(String,hidden,"","CSS\t" ++ S.show(look(body)) ++ "\n" ++ out)
+  hidden = S.hidden(look(html)) || S.hidden(look(body)) || List.is_empty(&2,String,out)
+  Bool.pick(List<&2,String>,hidden,[],S.show(look(body)) <> out)
+
+def plain(xs: List<&2,String>) -> String:
+  match xs:
+    case Nil{}: ""
+    case css <> rest: "CSS\t" ++ String.join(css <> rest,"\n")
+
+def styled(doc: Dom.Node, base: Pic.Site, rules: List<&2,C.Rule>) -> String:
+  plain(records(doc,base,rules))
 
 type Page is Data:
   Page{doc: Dom.Node, base: Pic.Site, plan: X.Plan}
@@ -180,12 +196,101 @@ def render_rules(doc: Dom.Node, base: Pic.Site, rules: List<&2,C.Rule>) -> Strin
       H.walk(65536n,Dom.children_of(Parse.body(doc)),Pic.base(base),H.Rows{"P",[],[],0},False{})
     case r <> rs: styled(doc,base,r <> rs)
 
+# Keep the rows separate until the final write. Reuse the first profile
+# when, for example, the same rules apply on both sides of a range.
+def visible_rows(rows: List<&2,String>) -> List<&2,String>:
+  match rows:
+    case Nil{}: [S.show(S.initial())]
+    case xs: xs
+
+def render_width(reuse: Bool, first: List<&2,String>, doc: Dom.Node, base: Pic.Site,
+  rules: List<&2,C.Rule>, w: U32) -> List<&2,String>:
+  match reuse:
+    case True{}: first
+    case False{}: visible_rows(records(doc,base,C.active(rules,w)))
+
+def versions(points: List<&2,U32>, +doc: Dom.Node, +base: Pic.Site, +rules: List<&2,C.Rule>,
+  +first: List<&2,String>, last: List<&2,String>) -> List<&2,String>:
+  match points:
+    case Nil{}: []
+    case +w <> tail:
+      +next = render_width(W.same(rules,0,w),first,doc,base,rules,w)
+      rows = Bool.pick(List<&2,String>,W.identical(next,last),[],W.encode(w,next,first))
+      List.append(&2,String,rows,versions(tail,doc,base,rules,first,next))
+
+def bounded_styles(ok: Bool, rows: List<&2,String>, doc: Dom.Node, base: Pic.Site, rules: List<&2,C.Rule>) -> String:
+  match ok:
+    case True{}: String.join("MQ" <> rows,"\n")
+    case False{}: styled(doc,base,W.unconditional(rules))
+
+def pack(more: List<&2,String>, +initial: List<&2,String>, doc: Dom.Node, base: Pic.Site, rules: List<&2,C.Rule>) -> String:
+  match more:
+    case Nil{}: plain(initial)
+    case rest:
+      +rows = List.append(&2,String,W.encode(0,initial,[]),rest)
+      bounded_styles(W.fits(rows,127998),rows,doc,base,rules)
+
+def layouts(+doc: Dom.Node, +base: Pic.Site, plan: W.Plan) -> String:
+  match plan:
+    case W.Plan{Nil{},rs}: styled(doc,base,rs)
+    case W.Plan{w <> rest,+rs}:
+      +initial = visible_rows(records(doc,base,C.active(rs,0)))
+      more = versions(w <> rest,doc,base,rs,initial,initial)
+      pack(more,initial,doc,base,rs)
+
+def resolve(adaptive: Bool, inline: Bool, +doc: Dom.Node, base: Pic.Site, rules: List<&2,C.Rule>) -> String:
+  match adaptive inline:
+    case False{} False{}: render_rules(doc,base,rules)
+    case False{} True{}: styled(doc,base,rules)
+    case True{} _:
+      nodes = W.nodes(65536n,[doc],[])
+      layouts(doc,base,W.plan(rules,nodes,[],[]))
+
+def output(inline: Bool, doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>) -> String:
+  resolve(W.conditional(rules),inline,doc,base,rules)
+
 def render(p: Page, sheets: List<&2,X.Sheet>) -> String:
-  match p:
-    case Page{doc,base,X.Plan{False{},xs,jobs}}:
-      render_rules(doc,base,X.merge(xs,sheets,[],32768n))
-    case Page{doc,base,X.Plan{True{},xs,jobs}}:
-      styled(doc,base,X.merge(xs,sheets,[],32768n))
+  Page{doc,base,X.Plan{inline,xs,jobs}} = p
+  output(inline,doc,base,X.merge(xs,sheets,[],32768n))
+
+# Render just the requested CSS width for the first frame. The existing
+# optional style job prepares the other widths from the same snapshot.
+type Preview is Data:
+  Preview{rows: String, responsive: Bool}
+
+def preview_body(rows: String) -> String:
+  match rows:
+    case SNil{}: "MQ\nW\t0\t" ++ S.show(S.initial())
+    case s: s
+
+def first(adaptive: Bool, inline: Bool, doc: Dom.Node, base: Pic.Site, rs: List<&2,C.Rule>, w: U32) -> Preview:
+  match adaptive:
+    case False{}: Preview{resolve(False{},inline,doc,base,rs),False{}}
+    case True{}: Preview{preview_body(styled(doc,base,C.active(rs,w))),True{}}
+
+def preview(p: Page, w: U32) -> Preview:
+  Page{doc,base,X.Plan{inline,xs,jobs}} = p
+  +rs = X.merge(xs,[],[],32768n)
+  first(W.conditional(rs),inline,doc,base,rs,w)
+
+def preview_rows(p: Preview) -> String:
+  Preview{rows,adaptive} = p
+  rows
+
+def prepare_more(p: Preview) -> Bool:
+  Preview{rows,adaptive} = p
+  adaptive
+
+def match_embedded(needed: Bool, doc: Dom.Node, base: Pic.Site, rs: List<&2,C.Rule>) -> String:
+  match needed:
+    case True{}: resolve(True{},True{},doc,base,rs)
+    case False{}: ""
+
+# A linked sheet may fail or there may be only embedded media rules.
+def embedded(p: Page) -> String:
+  Page{doc,base,X.Plan{inline,xs,jobs}} = p
+  +rs = X.merge(xs,[],[],32768n)
+  match_embedded(W.conditional(rs),doc,base,rs)
 
 def read(url: U.Abs, raw: String) -> String:
   render(parse(url,raw),[])

@@ -463,7 +463,13 @@ def article(s: S.Style, col: Column, blocks: List<&2,C.Block>, fs: F.Fonts, h: U
   Column{x,span,left,outer,pt,pb,mt,mb} = col
   flow(blocks,fs,x,span,h,bg,(pb + mb : U32),Pen{(mt + pt : U32),0,[],[],0,[],[]},[])
 
-def build(doc: C.Document, fs: F.Fonts, w: U32, +h: U32) -> L.Layout & Canvas:
+def variant(v: C.Variant, fs: F.Fonts, w: U32, +h: U32) -> L.Layout & Canvas:
+  C.Variant{lo,+style,blocks} = v
+  article(style,column(style,0,w,h),blocks,fs,h)
+
+def build(doc: C.Document, fs: F.Fonts, +w: U32, +h: U32) -> L.Layout & Canvas:
   match doc:
+    case C.Adaptive{v,vs}:
+      variant(C.choose(vs,v,w),fs,w,h)
     case C.Reader{items}: (L.build(items,fs,w),Default{})
     case C.Styled{+s,blocks}: article(s,column(s,0,w,h),blocks,fs,h)

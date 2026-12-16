@@ -59,9 +59,14 @@ def load(xs: List<&2,String>, +origin: U.Abs, +acc: List<&2,X.Sheet>) -> IO(List
         more : List<&2,X.Sheet> = Bool.pick(List<&2,X.Sheet>,List.is_empty(&2,C.Rule,rs),acc,X.Sheet{url,rs} <> acc)
         load(rest,origin,more)
 
+def deliver(url: U.Abs, rows: String) -> IO(Unit):
+  match rows:
+    case SNil{}: IO.print("Sem novos estilos.")
+    case text: IO.print("OK\t" ++ A.show(url) ++ "\n" ++ text)
+
 def output(url: U.Abs, page: H.Page, sheets: List<&2,X.Sheet>) -> IO(Unit):
   match sheets:
-    case Nil{}: IO.print("Sem novos estilos.")
+    case Nil{}: deliver(url,H.embedded(page))
     case s <> rest: IO.print("OK\t" ++ A.show(url) ++ "\n" ++ H.render(page,s <> rest))
 
 def start(dest: Maybe<&2,U.Abs>, raw: String) -> IO(Unit):

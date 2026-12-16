@@ -54,9 +54,20 @@ def carry(p: Page, g: G.State) -> Page:
   Page{m,W.Paper{items,+c,old},l,r,u} = p
   Page{m,W.Paper{items,c,W.wake(c,g,True{})},l,r,u}
 
-def resized(s: State, cfg: Config) -> State:
+# A width switch may remove links or move the first visible paragraph.
+# Clear stale pointer targets and keep focus by destination.
+def resized_page(old: L.Layout, p: Page, cfg: Config) -> Page:
+  match p:
+    case Page{m,W.Paper{B.Adaptive{v,vs},c,g},+layout,r,u}:
+      Config{program,fs,w,h,scale} = cfg
+      hist = R.remember(C.history(m),old,layout)
+      Page{C.clamp(C.init(hist),layout,h),W.Paper{B.Adaptive{v,vs},c,g},layout,r,u}
+    case other: other
+
+def resized(s: State, +cfg: Config) -> State:
   State{Page{m,W.Paper{items,canvas,g},l,recent,update},mode,cmd} = s
-  State{attach(carry(page(m,items,recent,cfg),g),update),mode,cmd}
+  next = resized_page(l,page(m,items,recent,cfg),cfg)
+  State{attach(carry(next,g),update),mode,cmd}
 
 def history(p: Page) -> H.History:
   Page{m,i,l,r,update} = p
@@ -155,13 +166,19 @@ def changed_scroll(u: Update, same: Bool) -> Update:
     case Pending{job,n} False{}: Pending{job,5n}
     case other _: other
 
+# A partial response knows only the width at request time. If navigation
+# cancels the job, Back must not restore it as a completed document.
+def provisional(p: Page) -> Page:
+  Page{+m,i,l,r,u} = p
+  Page{m,i,l,forget(r,address(H.route(C.history(m)))),u}
+
 def start(s: State, raw: String, program: String) -> IO(State):
   match s raw:
     case state SNil{}: IO.pure(State,state)
     case State{+p,Reading{},cmd} data:
       do IO<State>:
         job : Chan(B.Reply) <- IO.fork(B.Reply,B.styles(program,current(p),data))
-        return State{attach(p,Pending{job,0n}),Reading{},cmd}
+        return State{attach(provisional(p),Pending{job,0n}),Reading{},cmd}
     case state _: IO.pure(State,state)
 
 def reflow(old: Page, next: Page, height: U32) -> Page:
@@ -181,6 +198,8 @@ def replace(ok: Bool, +p: Page, +url: String, +items: B.Document, +cfg: Config) 
 
 def apply(+p: Page, reply: B.Reply, cfg: Config) -> Page:
   match reply:
+    case B.Loaded{+url,B.Adaptive{v,vs}}:
+      replace(String.eq(url,current(p)),p,url,B.Adaptive{v,vs},cfg)
     case B.Loaded{+url,B.Styled{body,rows}}:
       replace(String.eq(url,current(p)),p,url,B.Styled{body,rows},cfg)
     case _: idle(p)
@@ -207,14 +226,18 @@ def settle(p: Page, cmd: Bool, cfg: Config) -> IO(State):
         finish(Page{C.Model{h,x,0,q},i,l,r,Pending{job,0n}},job,cmd,cfg,got)
     case other: IO.pure(State,State{other,Reading{},cmd})
 
+def width(cfg: Config) -> U32:
+  Config{program,fonts,w,h,u} = cfg
+  w
+
 def request(p: Page, +next: H.History, +url: String, cached: Maybe<&2,B.Document>,
-  cfg: Config, cmd: Bool) -> IO(State):
+  +cfg: Config, cmd: Bool) -> IO(State):
   match cached:
     case Some{items}:
       IO.pure(State,land(B.Loaded{url,items},p,next,cfg,cmd))
     case None{}:
       do IO<State>:
-        task : Chan(B.Initial) <- IO.fork(B.Initial,B.get(path(cfg),url))
+        task : Chan(B.Initial) <- IO.fork(B.Initial,B.get(path(cfg),url,width(cfg)))
         return State{released(p),Loading{url,next,task},cmd}
 
 def visit(+p: Page, next: H.History, url: String, cached: Maybe<&2,B.Document>, cfg: Config, cmd: Bool) -> IO(State):

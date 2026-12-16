@@ -16,7 +16,11 @@ type Block is Data:
   Group{style: S.Style, options: X.Options, children: +List<Block>}
   Picture{style: S.Style, src: String, width: U32, height: U32, target: String, alt: String}
 
+type Variant is Data:
+  Variant{minimum: U32, body: S.Style, blocks: List<&2,Block>}
+
 type Document is Data:
+  Adaptive{largest: Variant, smaller: List<&2,Variant>}
   Reader{items: List<&2,D.Item>}
   Styled{body: S.Style, blocks: List<&2,Block>}
 
@@ -103,8 +107,12 @@ type Token is Data:
 type Level is Data:
   Level{style: S.Style, options: X.Options, previous: List<&2,Block>}
 
+type More is Data:
+  Raw{lines: List<&2,String>}
+  Cached{tokens: List<&2,Token>}
+
 type Stream is Data:
-  Stream{head: Token, rest: List<&2,String>}
+  Stream{head: Token, rest: More}
 
 def start(style: Maybe<&2,S.Style>, options: Maybe<&2,X.Options>) -> Token:
   match style options:
@@ -159,10 +167,11 @@ def token(fields: List<&2,String>, old: String, previous: S.Style) -> Token:
     case "E" <> Nil{}: End{}
     case _: Invalid{}
 
-def stream(lines: List<&2,String>, old: String, previous: S.Style) -> Stream:
+def stream(lines: More, old: String, previous: S.Style) -> Stream:
   match lines:
-    case s <> rest: Stream{token(String.split(s,'\t'),old,previous),rest}
-    case Nil{}: Stream{Finished{},[]}
+    case Raw{s <> rest}: Stream{token(String.split(s,'\t'),old,previous),Raw{rest}}
+    case Cached{t <> rest}: Stream{t,Cached{rest}}
+    case _: Stream{Finished{},Raw{[]}}
 
 def group(s: S.Style, opt: X.Options, rev: List<&2,Block>) -> Block:
   Group{s,opt,List.reverse(&2,Block,rev)}
@@ -179,17 +188,98 @@ def styled(fuel: Nat, input: Stream, stack: List<&2,Level>, url: String, body: S
       styled(n,stream(xs,"",S.initial()),levels,url,body,group(s,o,out) <> saved)
     case 1n+n Stream{Finished{},xs} Level{s,o,saved} <> levels:
       # The reader's 240-block limit may stop inside a container.
-      styled(n,Stream{Finished{},[]},levels,url,body,group(s,o,out) <> saved)
+      styled(n,Stream{Finished{},Raw{[]}},levels,url,body,group(s,o,out) <> saved)
     case _ _ _: Problem{"Estilo de página inválido."}
 
 def sheet(s: Maybe<&2,S.Style>, lines: List<&2,String>, url: String) -> Reply:
   match s lines:
     case Some{+body} x <> rest:
-      styled(1024n,stream(x <> rest,S.show(body),body),[],url,body,[])
+      styled(1024n,stream(Raw{x <> rest},S.show(body),body),[],url,body,[])
     case _ _: Problem{"Estilo de página incompleto."}
+
+# Only responsive documents carry more than one layout input. An "="
+# reuses the corresponding checked token of the first width, including
+# text, targets and image metadata. Never interpret arbitrary row offsets.
+type Slice is Data:
+  Slice{lines: List<&2,String>, rest: List<&2,String>}
+
+def cut(xs: List<&2,String>, rev: List<&2,String>) -> Slice:
+  match xs:
+    case Nil{}: Slice{List.reverse(&2,String,rev),[]}
+    case SCon{'W',SCon{'\t',t}} <> rest:
+      Slice{List.reverse(&2,String,rev),SCon{'W',SCon{'\t',t}} <> rest}
+    case x <> rest: cut(rest,x <> rev)
+
+def reuse(s: String, prior: List<&2,Token>, css: String, prev: S.Style) -> Token:
+  match s prior:
+    case "=" t <> rest: t
+    case row _: token(String.split(row,'\t'),css,prev)
+
+def tokens(xs: List<&2,String>, prior: List<&2,Token>) -> List<&2,Token>:
+  match xs prior:
+    case Nil{} _: []
+    case s <> rest +old:
+      +t = reuse(s,old,"",S.initial())
+      t <> tokens(rest,List.drop(&2,Token,old,1n))
+
+type Versions is Data:
+  Versions{base: List<&2,Token>, last: U32, variants: List<&2,Variant>}
+  Broken{}
+
+def push(r: Reply, ts: List<&2,Token>, +w: U32, previous: Versions) -> Versions:
+  match r previous:
+    case Loaded{url,Styled{body,blocks}} Versions{old,last,Nil{}}:
+      Versions{ts,w,[Variant{w,body,blocks}]}
+    case Loaded{url,Styled{body,blocks}} Versions{base,last,variants}:
+      Versions{base,w,Variant{w,body,blocks} <> variants}
+    case _ _: Broken{}
+
+def valid_width(xs: List<&2,Variant>, last: U32, +w: U32) -> Bool:
+  match xs:
+    case Nil{}: U32.is_zero(w)
+    case _: (w > last : U32) && (w < 4294967295 : U32)
+
+def variant(ok: Bool, +ts: List<&2,Token>, style: Maybe<&2,S.Style>, w: U32, prev: Versions) -> Versions:
+  match ok style:
+    case True{} Some{body}:
+      result = styled(1024n,stream(Cached{ts},"",S.initial()),[],"",body,[])
+      push(result,ts,w,prev)
+    case _ _: Broken{}
+
+def decode_width(fields: List<&2,String>, xs: List<&2,String>, previous: Versions) -> Versions:
+  match fields previous:
+    case "W" <> key <> css <> Nil{} Versions{+base,+last,+variants}:
+      +w = S.number(key)
+      ts = tokens(xs,base)
+      variant(valid_width(variants,last,w),ts,S.read(css),w,Versions{base,last,variants})
+    case _ _: Broken{}
+
+def lines_of(s: Slice) -> List<&2,String>:
+  Slice{xs,rest} = s
+  xs
+
+def more_of(s: Slice) -> List<&2,String>:
+  Slice{xs,rest} = s
+  rest
+
+def widths(fuel: Nat, lines: List<&2,String>, acc: Versions, url: String) -> Reply:
+  match fuel lines acc:
+    case _ Nil{} Versions{base,last,v <> rest}: Loaded{url,Adaptive{v,rest}}
+    case 1n+n heading <> tail Versions{base,last,vs}:
+      +part = cut(tail,[])
+      next = decode_width(String.split(heading,'\t'),lines_of(part),Versions{base,last,vs})
+      widths(n,more_of(part),next,url)
+    case _ _ _: Problem{"Estilos responsivos inválidos."}
+
+def choose(rest: List<&2,Variant>, v: Variant, +w: U32) -> Variant:
+  match rest v:
+    case Nil{} item: item
+    case next <> tail Variant{+lo,s,xs}:
+      Bool.pick(Variant,(w >= lo : U32),Variant{lo,s,xs},choose(tail,next,w))
 
 def document(fields: List<&2,String>, lines: List<&2,String>, url: String) -> Reply:
   match fields:
+    case "MQ" <> Nil{}: widths(6n,lines,Versions{[],0,[]},url)
     case "CSS" <> css <> Nil{}: sheet(S.read(css),lines,url)
     case xs: rows(lines,item(xs),url,[])
 
@@ -233,10 +323,10 @@ def preview(r: Result<&1,&1,U32 & String,U32 & (String & String)>) -> Initial:
     case Done{Tuple{0,Tuple{SCon{'+',out},err}}}: split(U.take_to(out,30))
     case other: Initial{answer(other),""}
 
-def get(program: String, address: String) -> IO(Initial):
+def get(program: String, address: String, width: U32) -> IO(Initial):
   do IO<Initial>:
     r : Result<&1,&1,U32 & String,U32 & (String & String)> <-
-      Process.run(program,["preview"],address,655361,18000)
+      Process.run(program,["preview",U32.show(width)],address,655361,18000)
     return preview(r)
 
 def styles(program: String, url: String, raw: String) -> IO(Reply):

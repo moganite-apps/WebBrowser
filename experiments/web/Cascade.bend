@@ -1,4 +1,5 @@
 import Base
+import ./Media.bend as M
 import ./GridTemplate.bend as G
 import ./Declarations.bend as D
 
@@ -11,10 +12,9 @@ type Part is Data:
   Bad{}
 
 type Rule is Data:
-  Rule{selector: List<&2,Part>, rank: U32, props: List<&2,D.Prop>}
+  Rule{selector: List<&2,Part>, rank: U32, props: List<&2,D.Prop>, widths: List<&2,M.Range>}
 
-# Strip comments and normalize CSS whitespace. Skip unsupported nested
-# blocks whole so @media rules cannot leak into the unconditional cascade.
+# Preserve both braces for the conditional group parser.
 def scan(s: String, comment: Bool, +level: U32, rev: String) -> String:
   match s comment:
     case SNil{} _: String.reverse(rev)
@@ -24,7 +24,7 @@ def scan(s: String, comment: Bool, +level: U32, rev: String) -> String:
     case SCon{'{',t} False{}:
       scan(t,False{},(level + 1 : U32),SCon{'{',rev})
     case SCon{'}',t} False{}:
-      scan(t,False{},(U32.max(1,level) - 1 : U32),SCon{Bool.pick(Char,(level > 1 : U32),' ','}' ),rev})
+      scan(t,False{},(U32.max(1,level) - 1 : U32),SCon{'}',rev})
     case SCon{+c,t} False{}:
       scan(t,False{},level,SCon{Bool.pick(Char,Char.is_space(c),' ',c),rev})
 
@@ -113,7 +113,7 @@ def selector(ok: Bool, s: String, ps: List<&2,D.Prop>, +acc: List<&2,Rule>) -> L
     case True{}:
       +parts = path(String.split(s,'>'),[])
       +rank = score(parts,0,1)
-      Bool.pick(List<&2,Rule>,U32.is_zero(rank),acc,Rule{parts,rank,ps} <> acc)
+      Bool.pick(List<&2,Rule>,U32.is_zero(rank),acc,Rule{parts,rank,ps,[M.all()]} <> acc)
 
 def group(xs: List<&2,String>, +props: List<&2,D.Prop>, acc: List<&2,Rule>) -> List<&2,Rule>:
   match xs props:
@@ -144,18 +144,62 @@ def rules(xs: List<&2,String>, acc: List<&2,Rule>) -> List<&2,Rule>:
     case Nil{}: acc
     case s <> rest: rules(rest,block(String.split(s,'{'),acc))
 
+# Preserve each rule's original position. Unknown groups use the empty
+# condition, so a nested style can never escape its enclosing block.
+def restrict(xs: List<&2,Rule>, +ranges: List<&2,M.Range>) -> List<&2,Rule>:
+  match xs ranges:
+    case _ Nil{}: []
+    case rs M.Range{0,4294967295} <> Nil{}: rs
+    case Nil{} _: []
+    case Rule{p,k,d,old} <> tail +rs:
+      +w = M.cross(old,rs,[])
+      +rest = restrict(tail,rs)
+      Bool.pick(List<&2,Rule>,List.is_empty(&2,M.Range,w),rest,Rule{p,k,d,w} <> rest)
+
+type Scope is Data:
+  Scope{active: List<&2,M.Range>, stack: List<&2,List<&2,M.Range>>, out: List<&2,Rule>}
+
+def enter(xs: List<&2,String>, s: Scope) -> Scope:
+  match xs s:
+    case name <> body <> Nil{} Scope{+w,stack,out}:
+      fresh = restrict(block([name,body],[]),w)
+      Scope{w,stack,List.append(&2,Rule,fresh,out)}
+    case name <> b <> c <> rest Scope{+w,stack,out}:
+      group = String.to_lower(String.trim(names_after(String.split(name,';'))))
+      next = M.cross(w,M.header(group),[])
+      enter(b <> c <> rest,Scope{next,w <> stack,out})
+    case _ Scope{w,prev <> stack,out}: Scope{prev,stack,out}
+    case _ current: current
+
+def scoped(xs: List<&2,String>, s: Scope) -> List<&2,Rule>:
+  match xs s:
+    case Nil{} Scope{w,stack,out}: out
+    case chunk <> rest current: scoped(rest,enter(String.split(chunk,'{'),current))
+
+def collect_blocks(nested: Bool, blocks: List<&2,String>) -> List<&2,Rule>:
+  match nested:
+    case False{}: rules(blocks,[])
+    case True{}: scoped(blocks,Scope{[M.all()],[],[]})
+
+def active(xs: List<&2,Rule>, +w: U32) -> List<&2,Rule>:
+  match xs:
+    case Nil{}: []
+    case Rule{p,r,d,+ranges} <> rest:
+      +tail = active(rest,w)
+      Bool.pick(List<&2,Rule>,M.matches(ranges,w),Rule{p,r,d,ranges} <> tail,tail)
+
 def higher(a: Rule, b: Rule) -> Bool:
-  Rule{p,x,d} = a
-  Rule{q,y,e} = b
+  Rule{p,x,d,w} = a
+  Rule{q,y,e,z} = b
   (x >= y : U32)
 
 def unsorted(s: String) -> List<&2,Rule>:
   +text = scan(String.take(s,32768n),False{},0,"")
   blocks = List.take(&2,String,String.split(text,'}'),128n)
-  List.take(&2,Rule,rules(blocks,[]),192n)
+  List.take(&2,Rule,collect_blocks(String.contains(text,"@"),blocks),192n)
 
 def parse(s: String) -> List<&2,Rule>:
-  List.sort(~Rule,~higher,unsorted(s))
+  List.sort(~Rule,~higher,active(unsorted(s),800))
 
 def has_classes(xs: List<&2,String>, +actual: List<&2,String>) -> Bool:
   match xs:
@@ -204,7 +248,7 @@ def matches(ps: List<&2,Part>, ns: List<&2,Node>) -> Bool:
 def collect(xs: List<&2,Rule>, +path: List<&2,Node>) -> List<&2,D.Prop>:
   match xs:
     case Nil{}: []
-    case Rule{ps,rank,props} <> tail:
+    case Rule{ps,rank,props,w} <> tail:
       here = Bool.pick(List<&2,D.Prop>,matches(ps,path),props,[])
       List.append(&2,D.Prop,here,collect(tail,path))
 

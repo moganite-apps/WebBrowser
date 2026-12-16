@@ -1,5 +1,6 @@
 # Collect the source order separately from the bounded download queue.
 import Base
+import ./Media.bend as M
 import ./Address.bend as A
 import ./ImageSource.bend as Pic
 import ./Html.bend as H
@@ -9,8 +10,8 @@ import element-html@0.1.0.2/dom.bend as Dom
 import bend-kit-url@0.4.1.0/url.bend as U
 
 type Source is Data:
-  Embedded{css: String}
-  Linked{url: String}
+  Embedded{css: String, widths: List<&2,M.Range>}
+  Linked{url: String, widths: List<&2,M.Range>}
 
 type Plan is Data:
   Plan{inline: Bool, sources: List<&2,Source>, requests: List<&2,String>}
@@ -18,11 +19,13 @@ type Plan is Data:
 type Sheet is Data:
   Sheet{url: String, rules: List<&2,C.Rule>}
 
+def media(attrs: List<&2,Dom.Attr>) -> List<&2,M.Range>:
+  M.attr(String.trim(H.attr(attrs,"media")))
+
 def enabled(+attrs: List<&2,Dom.Attr>) -> Bool:
   +mime = String.to_lower(String.trim(H.attr(attrs,"type")))
-  +media = String.to_lower(String.trim(H.attr(attrs,"media")))
   (String.is_empty(mime) || String.eq(mime,"text/css"))
-    && (String.is_empty(media) || String.eq(media,"screen") || String.eq(media,"all"))
+    && Bool.not(List.is_empty(&2,M.Range,media(attrs)))
 
 def excluded(xs: List<&2,Dom.Attr>) -> Bool:
   match xs:
@@ -46,7 +49,7 @@ def link(ok: Bool, origin: U.Abs, base: U.Abs, +href: String) -> Maybe<&2,U.Abs>
     case True{}: checked(origin,A.resolve(base,href))
     case False{}: None{}
 
-def add(to: Maybe<&2,U.Abs>, plan: Plan) -> Plan:
+def add(to: Maybe<&2,U.Abs>, widths: List<&2,M.Range>, plan: Plan) -> Plan:
   match to:
     case None{}: plan
     case Some{dest}:
@@ -55,7 +58,7 @@ def add(to: Maybe<&2,U.Abs>, plan: Plan) -> Plan:
       +seen = List.contains(~String,~String.eq,jobs,url)
       +room = Nat.is_le(List.length(&2,String,jobs),2n)
       next = Bool.pick(List<&2,String>,room && Bool.not(seen),url <> jobs,jobs)
-      Plan{i,Bool.pick(List<&2,Source>,room || seen,Linked{url} <> xs,xs),next}
+      Plan{i,Bool.pick(List<&2,Source>,room || seen,Linked{url,widths} <> xs,xs),next}
 
 def text(xs: List<&2,Dom.Node>) -> String:
   match xs:
@@ -78,13 +81,13 @@ def markup(+tag: String, xs: List<&2,Dom.Node>) -> Bool:
 
 def collect(fuel: Nat, xs: List<&2,Dom.Node>, +origin: U.Abs, +base: U.Abs, plan: Plan) -> Plan:
   match fuel xs:
-    case 1n+n Dom.Element{"style",attrs,children} <> rest:
+    case 1n+n Dom.Element{"style",+attrs,children} <> rest:
       Plan{i,+ss,js} = plan
-      next = Bool.pick(List<&2,Source>,enabled(attrs),Embedded{text(children)} <> ss,ss)
+      next = Bool.pick(List<&2,Source>,enabled(attrs),Embedded{text(children),media(attrs)} <> ss,ss)
       collect(n,rest,origin,base,Plan{i,next,js})
     case 1n+n Dom.Element{"link",+a,cs} <> rest:
       dest = link(eligible(a),origin,base,H.attr(a,"href"))
-      collect(n,rest,origin,base,add(dest,plan))
+      collect(n,rest,origin,base,add(dest,media(a),plan))
     case 1n+n Dom.Element{"template",a,c} <> rest:
       collect(n,rest,origin,base,plan)
     case 1n+n Dom.Element{"noscript",a,c} <> rest:
@@ -116,10 +119,10 @@ def lookup(xs: List<&2,Sheet>, +url: String) -> List<&2,C.Rule>:
 def merge(xs: List<&2,Source>, +sheets: List<&2,Sheet>, acc: List<&2,C.Rule>, +budget: Nat) -> List<&2,C.Rule>:
   match xs:
     case Nil{}: List.sort(~C.Rule,~C.higher,acc)
-    case Embedded{css} <> rest:
+    case Embedded{css,widths} <> rest:
       +text = String.take(css,budget)
-      more = List.take(&2,C.Rule,List.append(&2,C.Rule,C.unsorted(text),acc),192n)
+      more = List.take(&2,C.Rule,List.append(&2,C.Rule,C.restrict(C.unsorted(text),widths),acc),192n)
       merge(rest,sheets,more,Nat.sub(budget,String.length(text)))
-    case Linked{url} <> rest:
-      more = List.take(&2,C.Rule,List.append(&2,C.Rule,lookup(sheets,url),acc),192n)
+    case Linked{url,widths} <> rest:
+      more = List.take(&2,C.Rule,List.append(&2,C.Rule,C.restrict(lookup(sheets,url),widths),acc),192n)
       merge(rest,sheets,more,budget)
