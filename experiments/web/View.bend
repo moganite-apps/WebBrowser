@@ -231,16 +231,24 @@ def seam(n: Nat, old: Image, body: Image, +cut: U32, size: U32) -> Image:
       Bool.pick(Image,above,Qua{a,b,r,s},Qua{x,y,a,b})
     case _ img _ _: img
 
+# The next body covers everything below the toolbar. Drop the old body
+# before allocating its replacement, sharing whole quadrants above the cut.
+def toolbar(old: Image, u: U32, +k: Nat) -> Image:
+  seam(k,Blit.quadrants(old),Blit.quadrants(Pix{0}),(L.bar() * u : U32),U32.shln(1,k))
+
+def repaint(strip: Image, +s: B.State, +u: U32, +w: U32, +h: U32, +depth: Nat, prev: List<&2,R.Run>) -> Frame:
+  +runs = prepare(s,u,h,prev)
+  ps = body(s,u,w,h,runs)
+  img = raster(U32.is_eq(u,2),depth,ps,w,h)
+  +k : Nat = 6n+depth
+  Frame{seam(k,Blit.quadrants(strip),Blit.quadrants(overlay(s,img,u,w,h)),(L.bar() * u : U32),U32.shln(1,k)),runs}
+
 def redraw(keep: Bool, old: Image, +s: B.State, fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, prev: List<&2,R.Run>) -> Frame:
   match keep:
     case False{}: draw(s,fs,u,w,h,after,prev)
     case True{}:
-      +runs = prepare(s,u,h,prev)
       +depth = R.depth(w,h)
-      ps = body(s,u,w,h,runs)
-      img = raster(U32.is_eq(u,2),depth,ps,w,h)
-      +k : Nat = 6n+depth
-      Frame{seam(k,Blit.quadrants(old),Blit.quadrants(overlay(s,img,u,w,h)),(L.bar() * u : U32),U32.shln(1,k)),runs}
+      repaint(toolbar(old,u,6n+depth),s,u,w,h,depth,prev)
 
 # The edit text, selection and caret stay inside this band. Both scale
 # factors round the last affected 16 px tile up to y = 48 pt.

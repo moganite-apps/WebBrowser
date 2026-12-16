@@ -75,6 +75,11 @@ def refresh(field: Bool, +old: B.State, +s: B.State, fs: F.Fonts, frame: V.Frame
 def draw(mode: String, old: B.State, s: B.State, fs: F.Fonts, prev: V.Frame) -> IO(V.Frame):
   match mode prev:
     case "repeat" frame: IO.pure(V.Frame,frame)
+    # Render the field but return the same pixels as the repeat control.
+    case "discard" +frame:
+      do IO<V.Frame>:
+        discard : V.Frame <- refresh(True{},old,s,fs,frame)
+        return frame
     case "hold" +frame:
       do IO<V.Frame>:
         discard : V.Frame <- refresh(False{},old,s,fs,frame)
@@ -162,7 +167,7 @@ def run(args: List<String>) -> IO(Unit):
     case _ <> +mode <> +kind <> Nil{}:
       do IO<Unit>:
         Q.assert(String.eq(mode,"full") || String.eq(mode,"field")
-          || ((String.eq(mode,"repeat") || String.eq(mode,"hold")) && String.eq(kind,"now")),"unknown renderer")
+          || ((String.eq(mode,"repeat") || String.eq(mode,"hold") || String.eq(mode,"discard")) && String.eq(kind,"now")),"unknown renderer")
         Q.assert(String.eq(kind,"now") || String.eq(kind,"one") || String.eq(kind,"gap") || String.eq(kind,"warm")
           || String.eq(kind,"scroll"),"unknown timing")
         start : Nat <- IO.now()

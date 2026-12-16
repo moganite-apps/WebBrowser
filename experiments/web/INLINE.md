@@ -47,6 +47,8 @@ A separate [IANA trip](ExternalCheck.bend) followed About, went Back and Forward
 
 ## Paired local measurements
 
+The [0.9.1 follow-up](COSTS.md) isolates text density, measures the first launch and edit, and checks the effect of releasing the old page pixels before a redraw.
+
 [Raw results](inline-runs.tsv) compare [0.8](https://github.com/moganite-apps/WebBrowser/commit/f9d22d5) and 0.9 on the same Mac. Copy this revision's `StyleBench.bend` and `TextCount.bend` into the earlier source tree to use identical inputs. Each case alternates launch order across eight pairs, with 16 scroll steps per process. Loading includes HTML, style resolution, decoding the worker format and layout. First paint ends after rasterization. The linked stylesheet is supplied in memory. CPU is user plus system for the whole process, RSS is its peak resident memory. Figures are medians unless indicated.
 
 | Input | Load + paint (ms) | Scroll median / p95 / max (ms) | Back (ms) | CPU (ms) | RSS (MiB) |

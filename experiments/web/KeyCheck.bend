@@ -26,13 +26,23 @@ def long(n: Nat) -> String:
     case 0n: ""
     case 1n+m: "www.example.net/" ++ long(m)
 
+# The old frame can be discarded below the bar without losing image
+# pixels, including the split tiles at 1x and in a narrow viewport.
+def scroll(prev: V.Frame, +s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32) -> IO(Unit):
+  V.Frame{img,runs} = prev
+  got = Test.pixels(V.redraw(True{},img,s,fs,u,w,h,True{},runs))
+  ref = Test.pixels(V.draw(s,fs,u,w,h,False{},[]))
+  Q.assert(U32.is_zero(Q.diff(6n+R.depth(w,h),got,ref,0,0,w,h)),"toolbar reuse differs from full redraw")
+
 def photos(+cfg: B.Config, +fs: F.Fonts, +u: U32, +w: U32, +h: U32) -> IO(Unit):
   +page = I.open(I.sample(),cfg)
   +loaded = I.inject(page,I.ready(I.slots(page)))
   +url : String = "https://httpbin.org/"
   do IO<Unit>:
     Q.assert(Bool.not(V.same_body(page,edit(loaded,url,"")) || V.same_body(edit(loaded,url,""),edit(page,url,""))),"stale image or focus")
-    moved : B.State <- B.control(Test.page(loaded),Scroll{240.0,300.0,0.0,(0.0 - 48.0 : F32)},cfg,False{})
+    +moved : B.State <- B.control(Test.page(loaded),Scroll{240.0,300.0,0.0,(0.0 - 48.0 : F32)},cfg,False{})
+    Q.assert(V.same_bar(loaded,moved) && V.reuse(loaded,moved) && Bool.not(V.same(loaded,moved)),"expected a reusable toolbar after scroll")
+    scroll(V.draw(loaded,fs,u,w,h,True{},[]),moved,fs,u,w,h)
     +sel : B.State <- IO.pure(B.State,edit(loaded,url,""))
     Q.assert(Bool.not(V.same_body(sel,edit(moved,url,""))),"stale scroll position")
     compare(sel,E.type_text("b",sel),fs,u,w,h)
@@ -66,4 +76,4 @@ def main() -> IO(Unit):
     run(fs,2,800,560)
     run(fs,1,381,297)
     run(fs,2,381,297)
-    IO.print("PASS edits at 1x and 2x, narrow windows, selection, long paste, caret and invalidation")
+    IO.print("PASS scrolling and edits at 1x and 2x, narrow windows, selection, long paste, caret and invalidation")
