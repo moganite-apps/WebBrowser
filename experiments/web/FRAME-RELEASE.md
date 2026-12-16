@@ -1,6 +1,6 @@
 # Releasing scroll frames
 
-The narrow-edge renderer is the default in 0.12.2. It reduced CPU and peak memory on sustained Grid replays while keeping the same visible pixels. The slowest movements remain an open issue. Across 24,576 steps per build, 11 exceeded 16 ms after the change, up from seven.
+The narrow-edge renderer is the default in 0.12.2. It reduced CPU and peak memory on sustained Grid replays while keeping the same visible pixels. The [follow-up on the 59 and 75 ms movements](SCROLL-TAIL.md) separates the phases of new stalls and tests changes to how the renderer schedules work. Across 24,576 steps per build, 11 exceeded 16 ms after the change, up from seven.
 
 The [Grid measurements](GRID-SCROLL.md#where-the-cost-appears) put two operations in the same bucket. Compositing the toolbar also consumed the last reference to the old image. To separate them, [ReleaseProbe](ReleaseProbe.bend) runs the same wheel events with two lifetimes. In normal mode the old image expires at its last use. In held mode an extra reference survives past the seam timestamp. A checked read of its root consumes it before the next timestamp. No work is deferred to the next event. The extra reference changes ownership, so use the held trace for attribution and uninstrumented replays for performance.
 

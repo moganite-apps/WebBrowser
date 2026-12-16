@@ -1,6 +1,7 @@
-# Windowless 2x replay. Keep the old image live past the seam only in
-# "held" mode, then consume it before the next event. "normal" drops it
-# at its usual last use. A separate walk counts tree positions off clock.
+# Windowless 2x replay. "held" and "pinned" keep the old image live
+# past the seam and consume it before the next event. "normal" and
+# "phases" drop it at its usual last use. "long" uses the production
+# renderer. A separate walk counts tree positions off clock.
 import Base
 import ./Browser.bend as B
 import ./BrowseCheck.bend as Test
@@ -70,9 +71,13 @@ def steps(n: Nat, +s: B.State, +cfg: B.Config, +fs: F.Fonts, frame: V.Frame,
 def run(+mode: String, s: B.State, cfg: B.Config, fs: F.Fonts, frame: V.Frame, now: Nat) -> IO(Unit):
   match mode:
     case "long": Page.walk(512n,s,cfg,fs,frame,0,now)
+    # The phase clock separates logging between events from frame work.
+    # Keep the longer pinned run separate, since it changes ownership.
+    case "phases": Trace.steps(512n,s,cfg,fs,frame,0,now,False{})
+    case "pinned": steps(512n,s,cfg,fs,frame,0,now,True{},False{})
     case next:
       do IO<Unit>:
-        Q.assert(List.contains(~String,~String.eq,["held","normal","tree"],mode),"expected normal, held, tree or long")
+        Q.assert(List.contains(~String,~String.eq,["held","normal","tree"],mode),"expected normal, held, tree, long, phases or pinned")
         steps(128n,s,cfg,fs,frame,0,now,String.eq(mode,"held"),String.eq(next,"tree"))
 
 def start(args: List<String>, +fs: F.Fonts) -> IO(Unit):
