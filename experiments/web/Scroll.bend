@@ -119,6 +119,9 @@ def zone(b: Band, x: U32, +y: U32, +size: U32, w: U32, h: U32) -> U32:
   outside = ((bottom <= lo) || (y >= hi) : U32)
   Bool.pick(U32,D.Bin.off(x,y,w,h),0,Bool.pick(U32,inside,1,Bool.pick(U32,outside,2,3)))
 
+def edge(b: Band, x: U32, +y: U32, +size: U32, w: U32, h: U32) -> U32:
+  Bool.pick(U32,(y + size <= L.bar() * 2 : U32),0,zone(b,x,y,size,w,h))
+
 def render(+k: Nat, code: U32, +band: Band, +idx: Regions.Index, +x: U32, +y: U32, +w: U32, +h: U32) -> Image:
   match k code:
     case _ 0: Pix{0}
@@ -126,14 +129,16 @@ def render(+k: Nat, code: U32, +band: Band, +idx: Regions.Index, +x: U32, +y: U3
       Band{old,full,delta,lo,hi} = band
       +s = U32.shln(64,k)
       reuse(6n+k,U32.is_zero((delta % 16 : U32)),band,x,y,s)
-    case 2n++m 3:
-      +s = U32.shln(128,m)
+    # A 128 px boundary square can still contain a full row of reusable
+    # 64 px cells. The toolbar replaces the entire first physical row.
+    case 1n++m 3:
+      +s = U32.shln(64,m)
       +r = (x + s : U32)
       +b = (y + s : U32)
-      nw ne sw se = render(1n+m,zone(band,x,y,s,w,h),band,idx,x,y,w,h)
-        render(1n+m,zone(band,r,y,s,w,h),band,idx,r,y,w,h)
-        render(1n+m,zone(band,x,b,s,w,h),band,idx,x,b,w,h)
-        render(1n+m,zone(band,r,b,s,w,h),band,idx,r,b,w,h)
+      nw ne sw se = render(m,edge(band,x,y,s,w,h),band,idx,x,y,w,h)
+        render(m,edge(band,r,y,s,w,h),band,idx,r,y,w,h)
+        render(m,edge(band,x,b,s,w,h),band,idx,x,b,w,h)
+        render(m,edge(band,r,b,s,w,h),band,idx,r,b,w,h)
       Qua{nw,ne,sw,se}
     case _ _: V.area(k,False{},idx,x,y,w,h)
 

@@ -100,10 +100,49 @@ def prepare(xs: List<&2,F.Line>, ms: List<&2,W.Mark>, +lo: U32, +hi: U32, +u: U3
       attach(line,index,more)
     case _ _: []
 
-def cached(paper: W.Paper, lines: List<&2,F.Line>, lo: U32, hi: U32, u: U32, old: List<&2,R.Run>) -> List<&2,R.Run>:
-  match paper:
-    case W.Paper{d,W.Default{},g}: R.prepare(lines,lo,hi,u,old)
-    case W.Paper{d,W.Styled{c,m,f,p},g}: prepare(lines,m,lo,hi,u,old,0)
+# Runs are ordered by layout index even when table cells are out of y
+# order. Consume each old entry once, including lines leaving the viewport.
+type Cursor is Data:
+  Hidden{left: List<&2,R.Run>}
+  Kept{ink: D.Prims, left: List<&2,R.Run>}
+  Fresh{left: List<&2,R.Run>}
+
+def cursor(hit: Bool, +index: U32, +old: List<&2,R.Run>) -> Cursor:
+  match old:
+    case Nil{}: Bool.pick(Cursor,hit,Fresh{[]},Hidden{[]})
+    case R.Run{id,ink} <> +rest:
+      +same = U32.is_eq(index,id)
+      visible = Bool.pick(Cursor,same,Kept{ink,rest},Fresh{old})
+      Bool.pick(Cursor,hit,visible,Hidden{Bool.pick(List<&2,R.Run>,same,rest,old)})
+
+def seek(xs: List<&2,F.Line>, old: List<&2,R.Run>, lo: U32, hi: U32, index: U32) -> Cursor:
+  match xs:
+    case Nil{}: Hidden{[]}
+    case F.Line{+y,st,s} <> rest: cursor(((y < hi) && (y + F.height(st) > lo) : U32),index,old)
+
+# Only a newly visible line needs a parallel glyph job. Keep lookahead
+# for repeated labels on a miss and the original parallel first paint.
+def resume(xs: List<&2,F.Line>, ms: List<&2,W.Mark>, +lo: U32, +hi: U32, +u: U32,
+  cur: Cursor, +index: U32) -> List<&2,R.Run>:
+  match xs ms cur:
+    case _ <> +rest _ <> tail Hidden{left}:
+      +next = (index + 1 : U32)
+      resume(rest,tail,lo,hi,u,seek(rest,left,lo,hi,next),next)
+    case _ <> +rest _ <> tail Kept{ink,left}:
+      +next = (index + 1 : U32)
+      R.Run{index,ink} <> resume(rest,tail,lo,hi,u,seek(rest,left,lo,hi,next),next)
+    case F.Line{y,st,s} <> +rest mark <> +tail Fresh{left}:
+      +next = (index + 1 : U32)
+      line more = work(True{},index,st,s,mark,u,[],rest,tail,lo,hi)
+        resume(rest,tail,lo,hi,u,seek(rest,left,lo,hi,next),next)
+      attach(line,index,more)
+    case _ _ _: []
+
+def cached(paper: W.Paper, +lines: List<&2,F.Line>, +lo: U32, +hi: U32, u: U32, old: List<&2,R.Run>) -> List<&2,R.Run>:
+  match paper old:
+    case W.Paper{d,W.Default{},g} prev: R.prepare(lines,lo,hi,u,prev)
+    case W.Paper{d,W.Styled{c,m,f,p},g} Nil{}: prepare(lines,m,lo,hi,u,[],0)
+    case W.Paper{d,W.Styled{c,m,f,p},g} prev: resume(lines,m,lo,hi,u,seek(lines,prev,lo,hi,0),0)
 
 def within(xs: List<&2,W.Mark>, +lo: U32, +hi: U32) -> List<&2,W.Mark>:
   match xs:

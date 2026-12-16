@@ -2,6 +2,8 @@
 
 The rendering milestone in [the vision](../../vision.txt) includes SVG. The first target is an external, same-origin `<img>` that belongs to a link. The saved [Hacker News](https://news.ycombinator.com/) page previously lost the [18 × 18 logo](https://news.ycombinator.com/y18.svg) and its link. The same input now produces 112 links instead of 111. The logo arrives after the first draw.
 
+See [the follow-up on the 111 ms movement](ICON-SCROLL.md) for controls with no image, a flat tile and the real logo, plus the 0.11.1 changes.
+
 ## Scope
 
 - [PhotoFetch](PhotoFetch.bend) accepts HTTP 200 with `image/svg+xml` and checks the 16 KiB limit both against the header and while reading the body. The [image policy](IMAGES.md) still applies to redirects, visibility, timeouts, layout and cache eviction. A rejected image keeps the fallback. No extra request originates inside an SVG.
