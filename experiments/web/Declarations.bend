@@ -35,12 +35,51 @@ def display(s: String) -> U32:
     case "block": 0
     case "inline": 0
     case "inline-block": 0
-    case "flex": 0
+    case "flex": 2
+    case "inline-flex": 2
     case "grid": 0
     case _: V.invalid()
 
 def margin(+s: String) -> U32:
   Bool.pick(U32,String.eq(s,"auto"),6000000,V.length(s))
+
+def direction(s: String) -> U32:
+  match s:
+    case "row": 1
+    case "row-reverse": 2
+    case "column": 3
+    case "column-reverse": 4
+    case _: V.invalid()
+
+def place(s: String) -> U32:
+  match s:
+    case "normal": 0
+    case "stretch": 0
+    case "start": 1
+    case "flex-start": 1
+    case "center": 2
+    case "end": 3
+    case "flex-end": 3
+    case _: V.invalid()
+
+def justify(s: String) -> U32:
+  match s:
+    case "space-between": 4
+    case "space-around": 5
+    case "space-evenly": 6
+    case other: place(other)
+
+# Factors use hundredths, independently of length units.
+def factor(s: String) -> U32:
+  +v = V.decimal(s,0,100,False{},True{},False{})
+  Bool.pick(U32,((v >= 5000000) && (v < 6000000) : U32),((v - 5000000) % 1000000 : U32),V.invalid())
+
+def offset(s: String) -> U32:
+  match s:
+    case SCon{'-',tail}:
+      +v = V.length(tail)
+      Bool.pick(U32,(v < 5000000 : U32),(v + 7000000 : U32),V.invalid())
+    case other: margin(other)
 
 def value(k: String, +s: String) -> U32:
   match k:
@@ -50,10 +89,27 @@ def value(k: String, +s: String) -> U32:
     case "text-align": align(s)
     case "text-decoration": Bool.pick(U32,String.eq(s,"none"),0,Bool.pick(U32,String.eq(s,"underline"),1,V.invalid()))
     case "display": display(s)
+    case "flex-direction": direction(s)
+    case "flex-wrap": Bool.pick(U32,String.eq(s,"wrap"),1,Bool.pick(U32,String.eq(s,"nowrap"),0,V.invalid()))
+    case "justify-content": justify(s)
+    case "align-items": place(s)
+    case "align-self": Bool.pick(U32,String.eq(s,"auto"),4,place(s))
+    case "row-gap": V.length(s)
+    case "column-gap": V.length(s)
+    case "flex-grow": factor(s)
+    case "flex-shrink": factor(s)
+    case "flex-basis": margin(s)
+    case "position": Bool.pick(U32,String.eq(s,"relative"),1,Bool.pick(U32,String.eq(s,"static"),0,V.invalid()))
+    case "left": offset(s)
+    case "right": offset(s)
+    case "top": offset(s)
+    case "bottom": offset(s)
+    case "height": margin(s)
+    case "box-sizing": Bool.pick(U32,String.eq(s,"border-box"),1,Bool.pick(U32,String.eq(s,"content-box"),0,V.invalid()))
     case "font-size": V.length(s)
     case "line-height": Bool.pick(U32,String.eq(s,"normal"),5000120,V.decimal(s,0,100,False{},True{},False{}))
     case "max-width": V.length(s)
-    case "width": V.length(s)
+    case "width": margin(s)
     case "margin-top": margin(s)
     case "margin-right": margin(s)
     case "margin-bottom": margin(s)
@@ -100,11 +156,44 @@ def shorthand(xs: List<&2,String>, i: Bool) -> List<&2,Prop>:
     case size <> family <> tail: font(String.split(size,'/'),i)
     case _: []
 
+def gaps(+a: U32, +b: U32, +i: Bool) -> List<&2,Prop>:
+  bad = U32.is_eq(U32.max(a,b),V.invalid())
+  Bool.pick(List<&2,Prop>,bad,[],[Prop{"row-gap",a,i},Prop{"column-gap",b,i}])
+
+def gap(xs: List<&2,String>, i: Bool) -> List<&2,Prop>:
+  match xs:
+    case +a <> Nil{}: gaps(V.length(a),V.length(a),i)
+    case a <> b <> Nil{}: gaps(V.length(a),V.length(b),i)
+    case _: []
+
+def triple(+g: U32, +s: U32, +b: U32, +i: Bool) -> List<&2,Prop>:
+  bad = U32.is_eq(U32.max(g,U32.max(s,b)),V.invalid())
+  Bool.pick(List<&2,Prop>,bad,[],[Prop{"flex-grow",g,i},Prop{"flex-shrink",s,i},Prop{"flex-basis",b,i}])
+
+def flex(xs: List<&2,String>, i: Bool) -> List<&2,Prop>:
+  match xs:
+    case +a <> Nil{}:
+      +none = String.eq(a,"none")
+      +fixed = none || String.eq(a,"initial")
+      +g = factor(a)
+      +len = U32.is_eq(g,V.invalid())
+      grow = Bool.pick(U32,fixed,0,Bool.pick(U32,len,100,g))
+      basis = Bool.pick(U32,fixed,6000000,Bool.pick(U32,len,margin(a),0))
+      triple(grow,Bool.pick(U32,none,0,100),basis,i)
+    case a <> +b <> Nil{}:
+      +s = factor(b)
+      +len = U32.is_eq(s,V.invalid())
+      triple(factor(a),Bool.pick(U32,len,100,s),Bool.pick(U32,len,margin(b),0),i)
+    case a <> b <> c <> Nil{}: triple(factor(a),factor(b),margin(c),i)
+    case _: []
+
 def property(key: String, s: String, i: Bool) -> List<&2,Prop>:
   match key:
     case "background": prop("background-color",s,i)
     case "margin": edges("margin",i,words(s))
     case "padding": edges("padding",i,words(s))
+    case "gap": gap(words(s),i)
+    case "flex": flex(words(s),i)
     case "font": shorthand(words(s),i)
     case k: prop(k,s,i)
 

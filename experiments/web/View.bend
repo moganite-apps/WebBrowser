@@ -161,7 +161,7 @@ type Frame is Data:
 def prepare(s: B.State, +u: U32, h: U32, old: List<&2,R.Run>) -> List<&2,R.Run>:
   B.State{B.Page{m,i,L.Layout{F.Page{x,len,lines},links,n},cache,pending},mode,cmd} = s
   +top = C.offset(m)
-  R.prepare(lines,top,(top + P.height(h,u) + 1 : U32),u,old)
+  WebPaint.cached(i,lines,top,(top + P.height(h,u) + 1 : U32),u,old)
 
 def body(s: B.State, +u: U32, +w: U32, +h: U32, runs: List<&2,R.Run>) -> D.Prims:
   B.State{B.Page{+m,i,L.Layout{F.Page{x,len,lines},links,n},cache,pending},mode,cmd} = s

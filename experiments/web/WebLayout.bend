@@ -3,7 +3,7 @@
 import Base
 import ./Photo.bend as T
 import ./Gallery.bend as G
-import ../../../UniiBots/native/window/Font.bend as Font
+import ./Flex.bend as X
 import ./Values.bend as V
 import ./Style.bend as S
 import ./Content.bend as C
@@ -48,15 +48,11 @@ def column(s: S.Style, x: U32, +w: U32, +vh: U32) -> Column:
   Column{(origin + pad : U32),U32.max(1,span),origin,(span + pad + pad2 : U32),U32.min(2048,V.pixels(pt,z,w,vh)),
     U32.min(2048,V.pixels(pb,z,w,vh)),U32.min(2048,V.pixels(mt,z,w,vh)),U32.min(2048,V.pixels(mb,z,w,vh))}
 
-def channel(+rgb: U32, div: U32) -> F32:
-  (U32.to_f32(((rgb / div) % 256 : U32)) / 255.0 : F32)
+def channel(rgb: U32, div: U32) -> F32:
+  X.channel(rgb,div)
 
 def font(s: S.Style, fs: F.Fonts) -> F.Style:
-  S.Style{+fg,bg,+z,line,bold,align,under,hide,t,r,b,l,i,j,k,o,w,m} = s
-  F.Fonts{normal,strong} = fs
-  +height = U32.min(240,U32.max(z,V.pixels(line,z,z,z)))
-  F.Style{Bool.pick(Font.Face,U32.is_eq(bold,1),strong,normal),U32.to_f32(z),height,0,
-    channel(fg,65536),channel(fg,256),channel(fg,1)}
+  X.font(s,fs)
 
 def align(code: U32, extra: U32) -> U32:
   match code:
@@ -182,12 +178,202 @@ def gallery(p: Paper) -> G.State:
 def wake(+c: Canvas, g: G.State, moved: Bool) -> G.State:
   G.wake(g,moved && Bool.not(List.is_empty(&2,T.Slot,slots(c))))
 
+# A fragment owns local coordinates until its siblings have been measured.
+# The same translation is applied to ink, backgrounds, links and images.
+type Scene is Data:
+  Scene{pen: Pen, images: List<&2,T.Slot>}
+
+type Piece is Data:
+  Piece{box: X.Box, scene: Scene, height: U32}
+
+def blank(id: U32) -> Pen:
+  Pen{0,0,[],[],id,[],[]}
+
+def count(p: Scene) -> U32:
+  Scene{Pen{y,m,ls,bs,id,ms,fs},slots} = p
+  id
+
+def scene_pen(p: Scene) -> Pen:
+  Scene{v,x} = p
+  v
+
+def scene_images(p: Scene) -> List<&2,T.Slot>:
+  Scene{v,x} = p
+  x
+
+def length(p: Scene) -> U32:
+  Scene{Pen{y,m,ls,bs,id,ms,fs},slots} = p
+  y
+
+def background(s: S.Style) -> U32:
+  S.Style{fg,bg,z,line,bold,a,u,hide,t,r,b,l,i,j,k,o,w,m} = s
+  bg
+
+# Local positions may be negative before adding ancestor padding and page
+# offsets. Keep the signed displacement in U32 until the final translation.
+def coordinate(+n: U32, final: Bool) -> U32:
+  Bool.pick(U32,final && (n >= 2147483648 : U32),0,n)
+
+def lines_at(xs: List<&2,F.Line>, +y: U32, +final: Bool, tail: List<&2,F.Line>) -> List<&2,F.Line>:
+  match xs:
+    case Nil{}: tail
+    case F.Line{t,s,text} <> rest: F.Line{coordinate((t + y : U32),final),s,text} <> lines_at(rest,y,final,tail)
+
+def marks_at(xs: List<&2,Mark>, +x: U32, +y: U32, +final: Bool, tail: List<&2,Mark>) -> List<&2,Mark>:
+  match xs:
+    case Nil{}: tail
+    case Mark{t,h,l,w,c,line,i} <> rest:
+      Mark{coordinate((t + y : U32),final),h,coordinate((l + x : U32),final),w,c,line,i} <> marks_at(rest,x,y,final,tail)
+
+def links_at(xs: List<&2,L.Box>, +x: U32, +y: U32, +final: Bool, tail: List<&2,L.Box>) -> List<&2,L.Box>:
+  match xs:
+    case Nil{}: tail
+    case L.Box{i,to,t,w,l,h} <> rest:
+      L.Box{i,to,coordinate((t + y : U32),final),w,coordinate((l + x : U32),final),h} <> links_at(rest,x,y,final,tail)
+
+def fills_at(xs: List<&2,Fill>, +x: U32, +y: U32, +final: Bool, tail: List<&2,Fill>) -> List<&2,Fill>:
+  match xs:
+    case Nil{}: tail
+    case Fill{l,t,w,h,c} <> rest:
+      Fill{coordinate((l + x : U32),final),coordinate((t + y : U32),final),w,h,c} <> fills_at(rest,x,y,final,tail)
+
+def images_at(xs: List<&2,T.Slot>, +x: U32, +y: U32, +final: Bool, tail: List<&2,T.Slot>) -> List<&2,T.Slot>:
+  match xs:
+    case Nil{}: tail
+    case T.Slot{a,l,t} <> rest: T.Slot{a,coordinate((l + x : U32),final),coordinate((t + y : U32),final)} <> images_at(rest,x,y,final,tail)
+
+def targets(node: C.Block, +id: U32, x: U32, y: U32, w: U32, h: U32, links: List<&2,L.Box>) -> List<&2,L.Box>:
+  match node:
+    case C.Group{s,o,C.Block{st,D.Anchor{to,text}} <> Nil{}}:
+      L.Box{id,to,y,U32.to_f32(w),x,h} <> links
+    case _: links
+
+def paste(prev: Scene, piece: Piece, left: U32, top: U32, +height: U32, end: U32, margin: U32, paper: U32, +final: Bool) -> Scene:
+  Scene{Pen{old,after,lines,links,n,marks,+fills},images} = prev
+  Piece{X.Box{X.Item{+node,X.Edges{mt,mr,mb,ml,pt,pr,pb,+pl},base,cap,h,g,s,a,f,dx,dy},offset,w,first},
+    Scene{Pen{sz,m,ls,bs,+id,ms,fs},slots},natural} = piece
+  +bg = background(C.style_of(node))
+  +sx = X.shift(left,dx)
+  +sy = X.shift(top,dy)
+  +x = coordinate(sx,final)
+  +y = coordinate(sy,final)
+  +l = (sx + pl : U32)
+  +t = (sy + pt : U32)
+  +width = (w + pl + pr : U32)
+  under = Bool.pick(List<&2,Fill>,U32.is_eq(bg,paper),fills,Fill{x,y,width,height,bg} <> fills)
+  boxes = targets(node,id,x,y,width,height,links_at(bs,l,t,final,links))
+  p : Pen = Pen{end,margin,lines_at(ls,t,final,lines),boxes,id,marks_at(ms,l,t,final,marks),fills_at(fs,l,t,final,under)}
+  Scene{p,images_at(slots,l,t,final,images)}
+
+def extent(p: Piece) -> U32:
+  Piece{X.Box{X.Item{b,X.Edges{t,r,y,l,i,j,k,o},base,cap,h,g,s,a,f,x,d},pos,w,first},sc,v} = p
+  (t + v + y : U32)
+
+def first(p: Piece) -> Bool:
+  Piece{X.Box{m,x,w,begin},sc,h} = p
+  begin
+
+def tallest(xs: List<&2,Piece>, stop: Bool) -> U32:
+  match xs stop:
+    case +m <> rest False{}:
+      Bool.pick(U32,first(m),0,U32.max(extent(m),tallest(rest,first(m))))
+    case _ _: 0
+
+def row_size(reset: Bool, previous: U32, +p: Piece, rest: List<&2,Piece>, minimum: U32) -> U32:
+  match reset:
+    case False{}: previous
+    case True{}: U32.max(minimum,U32.max(extent(p),tallest(rest,False{})))
+
+def rows(xs: List<&2,Piece>, +sc: Scene, +t: X.Track, +top: U32, +line: U32) -> Scene:
+  match xs:
+    case Nil{}: sc
+    case +p <> +rest:
+      Piece{X.Box{X.Item{b,X.Edges{mt,mr,mb,ml,pt,pr,pb,pl},base,cap,ht,g,s,+a,f,dx,dy},x,w,+reset},c,+h} = p
+      X.Track{d,wrap,j,al,gap,cg,width,minimum,bg} = t
+      +start = Bool.pick(U32,reset && (line > 0 : U32),(top + line + gap : U32),top)
+      +size = row_size(reset,line,p,rest,Bool.pick(U32,U32.is_zero(wrap),minimum,0))
+      +free = sub(size,extent(p))
+      y = (start + mt + X.distribute(a,free,0,1) : U32)
+      height = Bool.pick(U32,U32.is_zero(a) && U32.is_zero(ht),(h + free : U32),h)
+      next = paste(sc,p,x,y,height,(start + size : U32),0,bg,False{})
+      rows(rest,next,t,start,size)
+
+def total(xs: List<&2,Piece>, +gap: U32) -> U32:
+  match xs:
+    case Nil{}: 0
+    case m <> +rest: (extent(m) + Bool.pick(U32,List.is_empty(&2,Piece,rest),0,gap) + total(rest,gap) : U32)
+
+def stack(xs: List<&2,Piece>, sc: Scene, +t: X.Track, +size: U32, +free: U32, +n: U32, +i: U32, +y: U32) -> Scene:
+  match xs:
+    case Nil{}: sc
+    case +p <> rest:
+      Piece{X.Box{X.Item{b,X.Edges{mt,mr,mb,ml,pt,pr,pb,pl},base,cap,ht,g,s,a,f,dx,dy},x,w,begin},c,+h} = p
+      X.Track{d,wrap,j,al,gap,cg,width,minimum,bg} = t
+      +offset = (y + X.distribute(j,free,i,n) : U32)
+      +len = extent(p)
+      at = Bool.pick(U32,U32.is_eq(d,4),sub(size,(offset + len : U32)),offset)
+      next = paste(sc,p,x,(at + mt : U32),h,size,0,bg,False{})
+      stack(rest,next,t,size,free,n,(i + 1 : U32),(y + len + gap : U32))
+
+def arrange(side: Bool, +t: X.Track, +xs: List<&2,Piece>, id: U32) -> Scene:
+  match side:
+    case True{}: rows(xs,Scene{blank(id),[]},t,0,0)
+    case False{}:
+      X.Track{d,wrap,j,al,gap,cg,width,h,bg} = t
+      +used = total(xs,gap)
+      stack(xs,Scene{blank(id),[]},t,U32.max(used,h),sub(h,used),U32.from_nat(List.length(&2,Piece,xs)),0,0)
+
+def content(node: C.Block, subitems: List<&2,Piece>, +t: X.Track, fs: F.Fonts, +id: U32) -> Scene:
+  match node:
+    case C.Group{s,opt,children}:
+      X.Track{axis,wr,j,a,r,c,w,h,bg} = t
+      arrange(X.row(axis),t,subitems,id)
+    case C.Block{s,D.TextBlock{A.Block{role,text}}}:
+      X.Track{axis,wr,j,a,r,c,+w,h,bg} = t
+      Scene{write(blank(id),s,Column{0,w,0,w,0,0,0,0},fs,text,D.Index{},0,bg),[]}
+    case C.Block{s,D.Anchor{to,text}}:
+      X.Track{axis,wr,j,a,r,c,+w,h,bg} = t
+      Scene{write(blank(id),s,Column{0,w,0,w,0,0,0,0},fs,text,to,(id + 1 : U32),bg),[]}
+    case C.Picture{s,url,aw,ah,to,alt}:
+      X.Track{axis,wr,j,a,r,c,+w,h,bg} = t
+      +out = reserve(blank(id),s,Column{0,w,0,w,0,0,0,0},fs,url,aw,ah,to,alt)
+      Scene{pen(out),[slot(out)]}
+
+def pieces(fuel: Nat, xs: List<&2,X.Box>, +fs: F.Fonts, +vh: U32, +id: U32) -> List<&2,Piece>:
+  match fuel xs:
+    case 0n _: []
+    case _ Nil{}: []
+    case 1n++n +box <> rest:
+      X.Box{X.Item{+node,X.Edges{mt,mr,mb,ml,pt,pr,pb,pl},base,cap,+h,g,s,a,f,dx,dy},x,w,start} = box
+      +track = X.track(node,w,h,vh)
+      children = X.arrange(track,X.children(node),fs,vh)
+      nested = pieces(n,children,fs,vh,id)
+      +sc = content(node,nested,track,fs,id)
+      hgt = (pt + U32.max(h,length(sc)) + pb : U32)
+      Piece{box,sc,hgt} <> pieces(n,rest,fs,vh,count(sc))
+
+def insert(xs: List<&2,Piece>, +sc: Scene, x: U32, bg: U32) -> Scene:
+  match xs:
+    case Nil{}: sc
+    case +p <> rest:
+      Piece{X.Box{X.Item{b,X.Edges{mt,r,mb,l,i,j,k,o},base,cap,ht,g,s,a,f,dx,dy},left,w,start},c,+h} = p
+      Scene{Pen{y,prev,ls,bs,id,ms,fs},imgs} = sc
+      +top = (y + U32.max(mt,prev) : U32)
+      paste(sc,p,(x + left : U32),top,h,(top + h : U32),mb,bg,True{})
+
+
 def flow(xs: List<&2,C.Block>, +fs: F.Fonts, +x: U32, +w: U32, +vh: U32, +bg: U32, tail: U32, +p: Pen, images: List<&2,T.Slot>) -> L.Layout & Canvas:
   match xs:
     case Nil{}:
       Pen{y,margin,lines,links,n,marks,fills} = p
       page : F.Page = F.Page{0,(y + margin + tail : U32),List.reverse(&2,F.Line,lines)}
       (L.Layout{page,links,n},Styled{bg,List.reverse(&2,Mark,marks),fills,List.reverse(&2,T.Slot,images)})
+    case C.Group{s,opt,children} <> rest:
+      track : X.Track = X.Track{0,0,0,0,0,0,w,0,bg}
+      +prev : Scene = Scene{p,images}
+      work = X.arrange(track,[C.Group{s,opt,children}],fs,vh)
+      +placed = insert(pieces(512n,work,fs,vh,count(prev)),prev,x,bg)
+      flow(rest,fs,x,w,vh,bg,tail,scene_pen(placed),scene_images(placed))
     case C.Picture{+s,url,aw,ah,to,alt} <> rest:
       +out = reserve(p,s,column(s,x,w,vh),fs,url,aw,ah,to,alt)
       flow(rest,fs,x,w,vh,bg,tail,pen(out),slot(out) <> images)

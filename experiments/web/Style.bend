@@ -16,6 +16,15 @@ def hidden(s: Style) -> Bool:
   Style{fg,bg,z,l,w,a,u,h,t,r,b,x,i,j,k,o,p,q} = s
   U32.is_eq(h,1)
 
+def flex(s: Style) -> Bool:
+  Style{fg,bg,z,l,w,a,u,h,t,r,b,x,i,j,k,o,p,q} = s
+  U32.is_eq(h,2)
+
+# The enclosing box already owns margins, padding and sizing.
+def inner(s: Style) -> Style:
+  Style{fg,bg,z,l,w,a,u,h,t,r,b,x,i,j,k,o,p,q} = s
+  Style{fg,bg,z,l,w,a,u,0,0,0,0,0,0,0,0,0,6000000,6000000}
+
 def heading(t: String) -> U32:
   match t:
     case "h1": 200
@@ -62,7 +71,7 @@ def numbers(xs: List<&2,U32>) -> Maybe<&2,Style>:
   match xs:
     case +fg <> +bg <> +size <> +line <> +bold <> +align <> +under <> +hidden <> +mt <> +mr <> +mb <> +ml <> +pt <> +pr <> +pb <> +pl <> +width <> +limit <> Nil{}:
       ok = ((fg <= 16777215) && (bg <= 16777215) && (size >= 8) && (size <= 96) && (line < 6000000)
-        && (bold <= 1) && (align <= 2) && (under <= 1) && (hidden < 1)
+        && (bold <= 1) && (align <= 2) && (under <= 1) && (hidden <= 2) && (hidden % 2 < 1)
         && (mt <= 6000000) && (mr <= 6000000) && (mb <= 6000000) && (ml <= 6000000)
         && (pt < 5000000) && (pr < 5000000) && (pb < 5000000) && (pl < 5000000)
         && (width <= 6000000) && (limit <= 6000000) : U32)

@@ -92,6 +92,8 @@ def run(+source: String, +cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
 def choose(xs: List<String>) -> String:
   match xs:
     case _ <> "plain" <> Nil{}: ""
+    # Same text and widths as styled, with all 50 items in one flex column.
+    case _ <> "column" <> Nil{}: "<style>" ++ css() ++ "body{display:flex;flex-direction:column}</style>"
     case _ <> "linked" <> Nil{}: "<link rel='stylesheet' href='theme.css'>"
     case _: sheet()
 

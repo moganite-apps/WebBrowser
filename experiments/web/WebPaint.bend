@@ -5,6 +5,7 @@ import ../navigation/Controls.bend as C
 import ../navigation/Paint.bend as P
 import ../navigation/Toolbar.bend as T
 import ../reader/Paint.bend as R
+import ../reader/Flow.bend as F
 import ../../../UniiBots/native/window/Draw.bend as D
 import ../../../UniiBots/native/window/Web.bend as Web
 
@@ -36,18 +37,33 @@ def mark(line: U32, link: U32, m: C.Model, x: U32, y: U32, height: U32, w: F32, 
     case 0 0: tail
     case l id: decoration(l,id,m,x,y,height,w,fg,u,tail)
 
-# Runs are ordered, keyed by document y, and limited to visible lines.
-def within(xs: List<&2,W.Mark>, +lo: U32, +hi: U32, stop: Bool) -> List<&2,W.Mark>:
-  match xs stop:
-    case W.Mark{+y,+h,x,w,fg,l,i} <> rest False{}:
-      +more = within(rest,lo,hi,(y >= hi : U32))
+# Siblings can share y, and later siblings may sit above earlier lines.
+# Index within this layout is stable until reflow invalidates the cache.
+def prepare(xs: List<&2,F.Line>, +lo: U32, +hi: U32, +u: U32, +old: List<&2,R.Run>, +index: U32) -> List<&2,R.Run>:
+  match xs:
+    case Nil{}: []
+    case F.Line{+y,+st,s} <> rest:
+      hit = ((y < hi) && (y + F.height(st) > lo) : U32)
+      line tail = R.visible(hit,index,st,s,u,old)
+        prepare(rest,lo,hi,u,old,(index + 1 : U32))
+      List.append(&2,R.Run,line,tail)
+
+def cached(paper: W.Paper, lines: List<&2,F.Line>, lo: U32, hi: U32, u: U32, old: List<&2,R.Run>) -> List<&2,R.Run>:
+  match paper:
+    case W.Paper{d,W.Default{},g}: R.prepare(lines,lo,hi,u,old)
+    case W.Paper{d,W.Styled{c,m,f,p},g}: prepare(lines,lo,hi,u,old,0)
+
+def within(xs: List<&2,W.Mark>, +lo: U32, +hi: U32) -> List<&2,W.Mark>:
+  match xs:
+    case W.Mark{+y,+h,x,w,fg,l,i} <> rest:
+      +more = within(rest,lo,hi)
       Bool.pick(List<&2,W.Mark>,((y < hi) && (y + h > lo) : U32),W.Mark{y,h,x,w,fg,l,i} <> more,more)
-    case _ _: []
+    case Nil{}: []
 
 def place(rows: List<&2,R.Run>, marks: List<&2,W.Mark>, +m: C.Model, +top: U32, +u: U32,
   +w: U32, +h: U32, bg: D.Prims) -> D.Prims:
   match rows marks:
-    case R.Run{+y,ink} <> rest W.Mark{t,height,+x,width,fg,l,i} <> tail:
+    case R.Run{key,ink} <> rest W.Mark{+y,height,+x,width,fg,l,i} <> tail:
       more = place(rest,tail,m,top,u,w,h,bg)
       dy = (1024 + (L.bar() + y) * u - top * u : U32)
       under = mark(l,i,m,x,(L.bar() + y - top : U32),height,width,fg,U32.to_f32(u),more)
@@ -67,4 +83,4 @@ def content(paper: W.Paper, runs: List<&2,R.Run>, +m: C.Model, +top: U32, +hi: U
       +scale = U32.to_f32(u)
       paper = T.box(0.0,0.0,U32.to_f32(w),U32.to_f32(h),0.0,color(rgb),1.0,D.PNil{})
       bg = fills(boxes,top,hi,scale,paper)
-      place(runs,within(marks,top,hi,False{}),m,top,u,w,h,bg)
+      place(runs,within(marks,top,hi),m,top,u,w,h,bg)

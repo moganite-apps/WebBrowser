@@ -7,28 +7,54 @@ import ./Html.bend as H
 import ./Cascade.bend as C
 import ./Declarations.bend as D
 import ./Style.bend as S
+import ./FlexStyle.bend as Flex
 import element-html@0.1.0.2/parse.bend as Parse
 import element-html@0.1.0.2/dom.bend as Dom
 import bend-kit-url@0.4.1.0/url.bend as U
 
 type Context is Data:
-  Context{style: S.Style, path: List<&2,C.Node>, prefix: String}
+  Context{style: S.Style, path: List<&2,C.Node>, prefix: String, options: String, depth: U32}
 
 def context(+tag: String, +a: List<&2,Dom.Attr>, parent: Context, rules: List<&2,C.Rule>) -> Context:
-  Context{old,path,prev} = parent
+  Context{+old,path,prev,opts,+depth} = parent
   +here : List<&2,C.Node> = C.Node{tag,H.attr(a,"id"),D.words(C.scan(H.attr(a,"class"),False{},0,""))} <> List.take(&2,C.Node,path,15n)
   local = D.parse(C.scan(String.take(H.attr(a,"style"),4096n),False{},0,""))
-  props = List.append(&2,D.Prop,local,C.collect(rules,here))
+  +props = List.append(&2,D.Prop,local,C.collect(rules,here))
   +style = S.compute(tag,props,old)
-  Context{style,here,S.show(style) ++ "\tP"}
+  +flex = S.flex(style)
+  +rel = U32.is_eq(C.get(props,"position",0),1)
+  +group = (depth < 16 : U32) && (flex || S.flex(old) || rel)
+  row = Bool.pick(S.Style,group,S.inner(style),style)
+  Context{style,here,S.show(row) ++ "\tP",Flex.prepare(group,props,flex,rel),(depth + 1 : U32)}
 
 def look(c: Context) -> S.Style:
-  Context{s,p,k} = c
+  Context{s,p,k,o,d} = c
   s
 
 def key(c: Context) -> String:
-  Context{s,p,k} = c
+  Context{s,p,k,o,d} = c
   k
+
+def options(c: Context) -> String:
+  Context{s,p,k,o,d} = c
+  o
+
+def inside(+c: Context) -> S.Style:
+  +style = look(c)
+  Bool.pick(S.Style,String.is_empty(options(c)),style,S.inner(style))
+
+def begin(r: H.Rows, style: S.Style, opt: String, tag: String) -> H.Rows:
+  H.Rows{t,old,rows,n} = r
+  line = S.show(style) ++ "\tF\t" ++ opt
+  H.Rows{tag,[],line <> rows,(n + 1 : U32)}
+
+def end(r: H.Rows) -> H.Rows:
+  H.Rows{tag,old,rows,n} = r
+  H.Rows{tag,old,"E" <> rows,n}
+
+def restore(+r: H.Rows, +back: String, close: Bool) -> H.Rows:
+  +next = Bool.pick(H.Rows,String.is_empty(back),r,H.flush(r,back))
+  Bool.pick(H.Rows,close,end(next),next)
 
 def add_link(r: H.Rows, +url: String, +title: String, style: S.Style, back: String) -> H.Rows:
   H.Rows{tag,pieces,xs,n} = r
@@ -55,56 +81,88 @@ def linked(xs: List<&2,Dom.Node>, r: H.Rows, dest: Maybe<&2,U.Abs>, +parent: Con
     case Dom.Element{"img",+a,c} <> Nil{}:
       +style = look(context("img",a,parent,rules))
       image(Pic.source(site,a),H.hidden(a) || S.hidden(style),a,r,dest,style,back)
-    case other: anchor(r,dest,H.label(1024n,other,[]),look(parent),back)
+    case other: anchor(r,dest,H.label(1024n,other,[]),inside(parent),back)
 
 type Frame is Data:
-  Frame{nodes: List<&2,Dom.Node>, parent: Context, restore: String}
+  Frame{nodes: List<&2,Dom.Node>, parent: Context, restore: String, close: Bool}
 
 type Walk is Data:
   Walk{stack: List<&2,Frame>, rows: H.Rows}
 
-def element(hidden: Bool, tag: String, +attrs: List<&2,Dom.Attr>, xs: List<&2,Dom.Node>,
-  +stack: List<&2,Frame>, +r: H.Rows, +parent: Context, +child: Context, +site: Pic.Site, rules: List<&2,C.Rule>) -> Walk:
-  match hidden tag:
-    case True{} _: Walk{stack,r}
-    case _ "a":
-      Walk{stack,linked(xs,r,A.resolve(Pic.base(site),H.attr(attrs,"href")),child,key(parent),site,rules)}
-    case _ "img":
-      Walk{stack,image(Pic.source(site,attrs),False{},attrs,r,None{},look(child),key(parent))}
-    case _ +name:
-      +block = Bool.not(String.is_empty(H.block(name))) || Bool.not(String.eq(key(child),key(parent)))
+def visible(tag: String, +attrs: List<&2,Dom.Attr>, xs: List<&2,Dom.Node>, stack: List<&2,Frame>,
+  +r: H.Rows, +parent: Context, +child: Context, +site: Pic.Site, rules: List<&2,C.Rule>, +group: Bool) -> Walk:
+  match tag:
+    case "a":
+      rows = linked(xs,r,A.resolve(Pic.base(site),H.attr(attrs,"href")),child,key(parent),site,rules)
+      Walk{stack,restore(rows,Bool.pick(String,group,key(parent),""),group)}
+    case "img":
+      rows = image(Pic.source(site,attrs),False{},attrs,r,None{},inside(child),key(parent))
+      Walk{stack,restore(rows,Bool.pick(String,group,key(parent),""),group)}
+    case +name:
+      +block = group || Bool.not(String.is_empty(H.block(name))) || Bool.not(String.eq(key(child),key(parent)))
       more = H.children(name,attrs,xs)
       after = Bool.pick(String,block,key(parent),"")
-      Walk{Frame{more,child,after} <> stack,Bool.pick(H.Rows,block,H.flush(r,key(child)),r)}
+      Walk{Frame{more,child,after,group} <> stack,Bool.pick(H.Rows,block,H.flush(r,key(child)),r)}
+
+def open_box(group: Bool, +child: Context, r: H.Rows) -> H.Rows:
+  match group:
+    case False{}: r
+    case True{}: begin(H.flush(r,key(child)),look(child),options(child),key(child))
+
+def element(hidden: Bool, tag: String, attrs: List<&2,Dom.Attr>, xs: List<&2,Dom.Node>,
+  stack: List<&2,Frame>, +r: H.Rows, parent: Context, +child: Context, site: Pic.Site, rules: List<&2,C.Rule>) -> Walk:
+  match hidden:
+    case True{}: Walk{stack,r}
+    case False{}:
+      +group = Bool.not(String.is_empty(options(child)))
+      rows = open_box(group,child,r)
+      visible(tag,attrs,xs,stack,rows,parent,child,site,rules,group)
+
+# A limit can fall inside a group. Close just the active ancestors before
+# emitting the notice, so a partial page is still a valid document.
+def unwind(xs: List<&2,Frame>, +rows: H.Rows) -> H.Rows:
+  match xs:
+    case Nil{}: rows
+    case Frame{nodes,p,back,close} <> rest: unwind(rest,Bool.pick(H.Rows,close,end(rows),rows))
+
+def limit(stack: List<&2,Frame>, r: H.Rows, +body: String) -> H.Rows:
+  rows = unwind(stack,H.flush(r,body))
+  H.flush(H.push(rows,"Parte da página foi omitida nesta versão."),body)
+
+def bounded(stop: Bool, stack: List<&2,Frame>, r: H.Rows, body: String, next: Walk) -> Walk:
+  match stop:
+    case False{}: next
+    case True{}: Walk{[],limit(stack,r,body)}
 
 def walk(fuel: Nat, todo: Walk, +rules: List<&2,C.Rule>, +base: Pic.Site, +body: String) -> String:
   match fuel todo:
     case 0n Walk{xs,r}:
-      H.finish(H.flush(r,body))
+      H.finish(limit(xs,r,body))
     case _ Walk{Nil{},r}:
       H.finish(H.flush(r,body))
-    case 1n+n Walk{Frame{Nil{},p,+restore} <> rest,+r}:
-      next = Bool.pick(H.Rows,String.is_empty(restore),r,H.flush(r,restore))
+    case 1n+n Walk{Frame{Nil{},p,back,close} <> rest,+r}:
+      next = restore(r,back,close)
       walk(n,Walk{rest,next},rules,base,body)
-    case 1n+n Walk{Frame{Dom.TextNode{s,id} <> tail,p,end} <> rest,r}:
-      walk(n,Walk{Frame{tail,p,end} <> rest,H.push(r,s)},rules,base,body)
-    case 1n+n Walk{Frame{Dom.Element{+tag,+attrs,xs} <> tail,+p,end} <> rest,+r}:
+    case 1n+n Walk{Frame{Dom.TextNode{s,id} <> tail,p,back,close} <> rest,r}:
+      walk(n,Walk{Frame{tail,p,back,close} <> rest,H.push(r,s)},rules,base,body)
+    case 1n+n Walk{Frame{Dom.Element{+tag,+attrs,xs} <> tail,+p,back,close} <> rest,+r}:
       +child = context(tag,attrs,p,rules)
-      hide = H.hidden(attrs) || H.skip(tag) || S.hidden(look(child))
-      stack : List<&2,Frame> = Frame{tail,p,end} <> rest
+      hide = String.eq(tag,"#comment") || H.hidden(attrs) || H.skip(tag) || S.hidden(look(child))
+      +stack : List<&2,Frame> = Frame{tail,p,back,close} <> rest
       next = element(hide,tag,attrs,xs,stack,r,p,child,base,rules)
-      +end_now = (H.count(r) >= 240 : U32)
-      done : Walk = Walk{[],H.push(H.flush(r,body),"Parte da página foi omitida nesta versão.")}
-      walk(n,Bool.pick(Walk,end_now,done,next),rules,base,body)
+      walk(n,bounded((H.count(r) >= 240 : U32),stack,r,body,next),rules,base,body)
 
 def styled(+doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>) -> String:
-  root : Context = Context{S.initial(),[],""}
+  root : Context = Context{S.initial(),[],"","",0}
   +html = context("html",Dom.attrs_of(doc),root,rules)
   +node = Parse.body(doc)
   +body = context("body",Dom.attrs_of(node),html,rules)
   +start = key(body)
-  stack : List<&2,Frame> = [Frame{Dom.children_of(node),body,""}]
-  +out = walk(65536n,Walk{stack,H.Rows{start,[],[],0}},rules,base,start)
+  +wrap = Bool.not(String.is_empty(options(body)))
+  +rows : H.Rows = H.Rows{start,[],[],0}
+  first = Bool.pick(H.Rows,wrap,begin(rows,S.inner(look(body)),options(body),start),rows)
+  stack : List<&2,Frame> = [Frame{Dom.children_of(node),body,start,wrap}]
+  +out = walk(65536n,Walk{stack,first},rules,base,start)
   hidden = S.hidden(look(html)) || S.hidden(look(body)) || String.is_empty(out)
   Bool.pick(String,hidden,"","CSS\t" ++ S.show(look(body)) ++ "\n" ++ out)
 

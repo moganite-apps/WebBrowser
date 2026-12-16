@@ -1,12 +1,14 @@
 import Base
 import bend-kit-url@0.4.1.0/url.bend as U
 import ./Style.bend as S
+import ./FlexStyle.bend as X
 import ./Address.bend as A
 import ../navigation/Pages.bend as D
 import ../reader/Article.bend as B
 
 type Block is Data:
   Block{style: S.Style, item: D.Item}
+  Group{style: S.Style, options: X.Options, children: +List<Block>}
   Picture{style: S.Style, src: String, width: U32, height: U32, target: String, alt: String}
 
 type Document is Data:
@@ -72,6 +74,7 @@ def style_of(b: Block) -> S.Style:
   match b:
     case Block{s,x}: s
     case Picture{s,url,w,h,to,alt}: s
+    case Group{s,o,children}: s
 
 def entry(style: Maybe<&2,S.Style>, fields: List<&2,String>) -> Maybe<&2,Block>:
   match style fields:
@@ -82,23 +85,69 @@ def entry(style: Maybe<&2,S.Style>, fields: List<&2,String>) -> Maybe<&2,Block>:
       Bool.pick(Maybe<&2,Block>,ok,Some{Picture{s,url,w,h,to,alt}},None{})
     case st rest: combine(st,item(rest))
 
-def block(fields: List<&2,String>, old: String, previous: S.Style) -> String & Maybe<&2,Block>:
-  match fields:
-    case +css <> rest:
-      (css,entry(unpack(String.eq(css,old),css,previous),rest))
-    case _: ("",None{})
+# A box begins with an F record. Its matching E restores the parent.
+# Keep the old leaf records and their consecutive-style cache unchanged.
+type Token is Data:
+  Start{style: S.Style, options: X.Options}
+  Leaf{key: String, block: Block}
+  End{}
+  Invalid{}
+  Finished{}
 
-def styled(lines: List<&2,String>, next: String & Maybe<&2,Block>, url: String, body: S.Style, out: List<&2,Block>) -> Reply:
-  match lines next:
-    case Nil{} Tuple{key,Some{x}}: Loaded{url,Styled{body,List.reverse(&2,Block,x <> out)}}
-    case s <> rest Tuple{key,Some{+b}}:
-      styled(rest,block(String.split(s,'\t'),key,style_of(b)),url,body,b <> out)
-    case _ _: Problem{"Estilo de página inválido."}
+type Level is Data:
+  Level{style: S.Style, options: X.Options, previous: List<&2,Block>}
+
+type Stream is Data:
+  Stream{head: Token, rest: List<&2,String>}
+
+def start(style: Maybe<&2,S.Style>, options: Maybe<&2,X.Options>) -> Token:
+  match style options:
+    case Some{s} Some{o}: Start{s,o}
+    case _ _: Invalid{}
+
+def leaf(key: String, b: Maybe<&2,Block>) -> Token:
+  match b:
+    case Some{x}: Leaf{key,x}
+    case _: Invalid{}
+
+def record(kind: String, css: String, rest: List<&2,String>, style: Maybe<&2,S.Style>) -> Token:
+  match kind rest:
+    case "F" opts <> Nil{}: start(style,X.parse(opts))
+    case k xs: leaf(css,entry(style,k <> xs))
+
+def token(fields: List<&2,String>, old: String, previous: S.Style) -> Token:
+  match fields:
+    case +css <> kind <> rest: record(kind,css,rest,unpack(String.eq(css,old),css,previous))
+    case "E" <> Nil{}: End{}
+    case _: Invalid{}
+
+def stream(lines: List<&2,String>, old: String, previous: S.Style) -> Stream:
+  match lines:
+    case s <> rest: Stream{token(String.split(s,'\t'),old,previous),rest}
+    case Nil{}: Stream{Finished{},[]}
+
+def group(s: S.Style, opt: X.Options, rev: List<&2,Block>) -> Block:
+  Group{s,opt,List.reverse(&2,Block,rev)}
+
+def styled(fuel: Nat, input: Stream, stack: List<&2,Level>, url: String, body: S.Style, out: List<&2,Block>) -> Reply:
+  match fuel input stack:
+    case _ Stream{Finished{},xs} Nil{}:
+      Loaded{url,Styled{body,List.reverse(&2,Block,out)}}
+    case 1n+n Stream{Leaf{key,+b},xs} levels:
+      styled(n,stream(xs,key,style_of(b)),levels,url,body,b <> out)
+    case 1n+n Stream{Start{s,o},xs} levels:
+      styled(n,stream(xs,"",S.initial()),Level{s,o,out} <> levels,url,body,[])
+    case 1n+n Stream{End{},xs} Level{s,o,saved} <> levels:
+      styled(n,stream(xs,"",S.initial()),levels,url,body,group(s,o,out) <> saved)
+    case 1n+n Stream{Finished{},xs} Level{s,o,saved} <> levels:
+      # The reader's 240-block limit may stop inside a container.
+      styled(n,Stream{Finished{},[]},levels,url,body,group(s,o,out) <> saved)
+    case _ _ _: Problem{"Estilo de página inválido."}
 
 def sheet(s: Maybe<&2,S.Style>, lines: List<&2,String>, url: String) -> Reply:
   match s lines:
     case Some{+body} x <> rest:
-      styled(rest,block(String.split(x,'\t'),S.show(body),body),url,body,[])
+      styled(1024n,stream(x <> rest,S.show(body),body),[],url,body,[])
     case _ _: Problem{"Estilo de página incompleto."}
 
 def document(fields: List<&2,String>, lines: List<&2,String>, url: String) -> Reply:
