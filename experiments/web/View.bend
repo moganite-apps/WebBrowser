@@ -1,6 +1,7 @@
 # Keep the native controls separate from document layout. Only visible glyph
 # runs from the same page at the same width and scale may be reused.
 import Base
+import ./Regions.bend as Regions
 import ./Gallery.bend as G
 import ./Blit.bend as Blit
 import ../navigation/History.bend as H
@@ -235,19 +236,53 @@ def streamed(+k: Nat, off: Bool, c: U32, ps: D.Prims, +x: U32, +y: U32, +w: U32,
       Qua{tl,tr,bl,br}
     case _ False{} rgb: Pix{(rgb .&. 16777215 : U32)}
 
+# Keep the top levels as references. Materialize only commands that
+# overlap the current region before building the remaining small cells.
+def area(+k: Nat, off: Bool, +index: Regions.Index, +x: U32, +y: U32, +w: U32, +h: U32) -> Image:
+  match k off:
+    case _ True{}: Pix{0}
+    case 4n+e False{}:
+      +s = U32.shln(512,e)
+      +r = (x + s : U32)
+      +b = (y + s : U32)
+      tl tr bl br = area(3n+e,False{},index,x,y,w,h)
+        area(3n+e,D.Bin.off(r,y,w,h),index,r,y,w,h)
+        area(3n+e,D.Bin.off(x,b,w,h),index,x,b,w,h)
+        area(3n+e,D.Bin.off(r,b,w,h),index,r,b,w,h)
+      Qua{tl,tr,bl,br}
+    case +depth False{}:
+      +size = U32.shln(64,depth)
+      +ps = Regions.region(index,x,y,size,w,h)
+      streamed(depth,False{},D.Bin.cover(ps,x,y,size),ps,x,y,w,h)
+
 def raster(fast: Bool, +k: Nat, ps: D.Prims, w: U32, h: U32) -> Image:
   match fast:
-    case True{}: streamed(k,False{},0,ps,0,0,w,h)
+    case True{}: area(k,False{},Regions.build(ps),0,0,w,h)
     case False{}: pixels(k,cells(False{},k,ps,w,h))
 
 def overlay(s: B.State, img: Image, +u: U32, +w: U32, +h: U32) -> Image:
   B.State{B.Page{m,i,l,r,p},mode,c} = s
   Photos.overlay(i,img,C.offset(m),P.height(h,u),u,6n+R.depth(w,h),w,h,Bool.not(String.is_empty(message(mode))))
 
+def indexed(s: B.State, +u: U32, w: U32, +h: U32, runs: List<&2,R.Run>) -> Regions.Index:
+  B.State{B.Page{+m,i,L.Layout{F.Page{x,len,lines},links,n},cache,pending},mode,cmd} = s
+  +top = C.offset(m)
+  +limit = (top + P.height(h,u) + 1 : U32)
+  WebPaint.indexed(i,runs,m,top,limit,u,w,h,x,len,visible(links,top,limit))
+
+def page_image(fast: Bool, +s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, runs: List<&2,R.Run>) -> Image:
+  match fast:
+    case False{}: raster(False{},R.depth(w,h),commands(s,fs,u,w,h,runs),w,h)
+    case True{}:
+      B.State{B.Page{m,i,l,r,p},+mode,c} = s
+      +scale = U32.to_f32(u)
+      tail = note(message(mode),fs,w,scale,D.PNil{})
+      header = bar(m,mode,Events.value(s),fs,w,scale,tail)
+      area(R.depth(w,h),False{},Regions.over(header,indexed(s,u,w,h,runs)),0,0,w,h)
+
 def document(+s: B.State, fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
   +runs = prepare(s,u,h,old)
-  ps = commands(s,fs,u,w,h,runs)
-  img = raster(after && U32.is_eq(u,2),R.depth(w,h),ps,w,h)
+  img = page_image(after && U32.is_eq(u,2),s,fs,u,w,h,runs)
   Frame{overlay(s,img,u,w,h),runs}
 
 def draw(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
@@ -288,10 +323,14 @@ def seam(n: Nat, old: Image, body: Image, +cut: U32, size: U32) -> Image:
 def toolbar(old: Image, u: U32, +k: Nat) -> Image:
   seam(k,Blit.quadrants(old),Blit.quadrants(Pix{0}),(L.bar() * u : U32),U32.shln(1,k))
 
+def body_image(u: U32, s: B.State, +w: U32, +h: U32, k: Nat, runs: List<&2,R.Run>) -> Image:
+  match u:
+    case 2: area(k,False{},indexed(s,2,w,h,runs),0,0,w,h)
+    case scale: raster(False{},k,body(s,scale,w,h,runs),w,h)
+
 def repaint(strip: Image, +s: B.State, +u: U32, +w: U32, +h: U32, +depth: Nat, prev: List<&2,R.Run>) -> Frame:
   +runs = prepare(s,u,h,prev)
-  ps = body(s,u,w,h,runs)
-  img = raster(U32.is_eq(u,2),depth,ps,w,h)
+  img = body_image(u,s,w,h,depth,runs)
   +k : Nat = 6n+depth
   Frame{seam(k,Blit.quadrants(strip),Blit.quadrants(overlay(s,img,u,w,h)),(L.bar() * u : U32),U32.shln(1,k)),runs}
 

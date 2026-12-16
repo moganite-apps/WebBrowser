@@ -1,4 +1,5 @@
 import Base
+import ./Regions.bend as Regions
 import ./WebLayout.bend as W
 import ../navigation/Layout.bend as L
 import ../navigation/Controls.bend as C
@@ -122,6 +123,10 @@ def place(rows: List<&2,R.Run>, marks: List<&2,W.Mark>, +m: C.Model, +top: U32, 
         (1024 + w : U32),(1024 + h : U32),under)
     case _ _: bg
 
+def background(rgb: U32, boxes: List<&2,W.Fill>, top: U32, hi: U32, u: U32, w: U32, h: U32) -> D.Prims:
+  paper = T.box(0.0,0.0,U32.to_f32(w),U32.to_f32(h),0.0,color(rgb),1.0,D.PNil{})
+  fills(boxes,top,hi,U32.to_f32(u),paper)
+
 def content(paper: W.Paper, runs: List<&2,R.Run>, +m: C.Model, +top: U32, +hi: U32, +u: U32,
   +w: U32, +h: U32, +x: U32, len: U32, links: List<&2,L.Box>) -> D.Prims:
   match paper:
@@ -131,7 +136,25 @@ def content(paper: W.Paper, runs: List<&2,R.Run>, +m: C.Model, +top: U32, +hi: U
       under = P.decorate(links,m,U32.to_f32(x),top,scale,bg)
       P.ink(runs,x,top,u,w,h,under)
     case W.Paper{d,W.Styled{rgb,marks,boxes,slots},g}:
-      +scale = U32.to_f32(u)
-      paper = T.box(0.0,0.0,U32.to_f32(w),U32.to_f32(h),0.0,color(rgb),1.0,D.PNil{})
-      bg = fills(boxes,top,hi,scale,paper)
+      bg = background(rgb,boxes,top,hi,u,w,h)
       place(runs,within(marks,top,hi),m,top,u,w,h,bg)
+
+# Keep the cached masks in local coordinates until a region needs them.
+def lines(rows: List<&2,R.Run>, marks: List<&2,W.Mark>, +m: C.Model, +top: U32, +u: U32,
+  bg: Regions.Index) -> Regions.Index:
+  match rows marks:
+    case R.Run{key,ink} <> rest W.Mark{+y,height,+x,width,fg,l,i,bold} <> tail:
+      more = lines(rest,tail,m,top,u,bg)
+      +base = (L.bar() + y - top : U32)
+      under = mark(l,i,m,x,base,height,width,fg,U32.to_f32(u),D.PNil{})
+      at : Regions.Origin = Regions.At{(x * u : U32),(base * u : U32),(1024 + L.bar() * u : U32)}
+      Regions.layer(ink,at,Regions.over(under,more))
+    case _ _: bg
+
+def indexed(paper: W.Paper, runs: List<&2,R.Run>, m: C.Model, +top: U32, +hi: U32, +u: U32,
+  w: U32, h: U32, x: U32, len: U32, links: List<&2,L.Box>) -> Regions.Index:
+  match paper:
+    case W.Paper{d,W.Styled{rgb,marks,boxes,slots},g}:
+      bg = background(rgb,boxes,top,hi,u,w,h)
+      lines(runs,within(marks,top,hi),m,top,u,Regions.build(bg))
+    case plain: Regions.build(content(plain,runs,m,top,hi,u,w,h,x,len,links))

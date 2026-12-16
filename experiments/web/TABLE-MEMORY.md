@@ -2,6 +2,8 @@
 
 The [first table comparison](TABLES.md#paired-measurements) showed a 9.1 MiB increase in median peak RSS for a timetable with 90 cells. Those versions painted different amounts of text on the same screen. This follow-up measures the two effects separately on one Mac.
 
+For the next experiment, see [memory while painting dense text](REGIONS.md).
+
 ## What changed the peak
 
 Use [TableTrace](TableTrace.bend) and [StyleBench](StyleBench.bend) at 800 × 560 logical pixels including the toolbar, at 2×. Each stop starts a fresh process. Figures are median peak resident MiB through that stop, six runs each. They include earlier work. Subtracting columns does not give individual allocation sizes.
