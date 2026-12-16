@@ -1,6 +1,7 @@
 # Keep line geometry next to the common reader layout. Both picking and
 # painting use the same rounded x, baseline box and measured advance.
 import Base
+import ./Inline.bend as I
 import ./Photo.bend as T
 import ./Gallery.bend as G
 import ./Flex.bend as X
@@ -115,27 +116,8 @@ def next(p: Pen) -> U32:
   (n + 1 : U32)
 
 # Reserve space once. Arrival changes pixels only, even for an image link.
-type Dims is Data:
-  Dims{width: U32, height: U32}
-
 type Reservation is Data:
   Reservation{pen: Pen, slot: T.Slot}
-
-def dimensions(+a: U32, +b: U32, +span: U32, css: U32) -> Dims:
-  fallback = Bool.pick(U32,U32.is_zero(b),160,U32.max(1,(b * 16 / 9 : U32)))
-  +aw = Bool.pick(U32,U32.is_zero(a),fallback,a)
-  +ah = Bool.pick(U32,U32.is_zero(b),U32.max(1,(aw * 9 / 16 : U32)),b)
-  +w = U32.min(384,Bool.pick(U32,U32.is_eq(css,6000000),U32.min(span,aw),span))
-  +h = U32.min(256,U32.max(1,(w * ah / aw : U32)))
-  Dims{U32.max(1,U32.min(w,(256 * aw / ah : U32))),h}
-
-def width(pair: Dims) -> U32:
-  Dims{w,h} = pair
-  w
-
-def height(pair: Dims) -> U32:
-  Dims{w,h} = pair
-  h
 
 def pen(pair: Reservation) -> Pen:
   Reservation{p,slot} = pair
@@ -149,9 +131,9 @@ def reserve(p: Pen, +s: S.Style, col: Column, fs: F.Fonts, src: String, aw: U32,
   Pen{y,prev,+lines,+boxes,+n,+marks,+fills} = p
   S.Style{fg,+bg,+z,line,bold,a,u,hide,t,r,b,l,i,j,k,o,css,m} = s
   Column{x,+span,left,outer,pt,pb,before,after} = col
-  +dims = dimensions(aw,ah,span,css)
-  +w = width(dims)
-  +h = height(dims)
+  +dims = X.dimensions(aw,ah,span,css)
+  +w = X.width(dims)
+  +h = X.height(dims)
   +start = (y + U32.max(before,prev) + pt : U32)
   +pos = (x + align(a,(span - w : U32)) : U32)
   +id = Bool.pick(U32,String.is_empty(to),0,(n + 1 : U32))
@@ -323,8 +305,87 @@ def arrange(side: Bool, +t: X.Track, +xs: List<&2,Piece>, id: U32) -> Scene:
       +used = total(xs,gap)
       stack(xs,Scene{blank(id),[]},t,U32.max(used,h),sub(h,used),U32.from_nat(List.length(&2,Piece,xs)),0,0)
 
-def content(node: C.Block, subitems: List<&2,Piece>, +t: X.Track, fs: F.Fonts, +id: U32) -> Scene:
+# The same snapped boundaries drive painting, picking and reservations.
+# Coalesce adjacent runs belonging to the same link on one line.
+def combine(same: Bool, box: L.Box, +left: U32, old: L.Box, tail: List<&2,L.Box>) -> List<&2,L.Box>:
+  match same:
+    case False{}: box <> old <> tail
+    case True{}:
+      L.Box{id,url,y,w,x,h} = box
+      L.Box{id,url,y,(U32.to_f32(sub(x,left)) + w : F32),left,h} <> tail
+
+def link_box(id: U32, to: String, +x: U32, +y: U32, +w: U32, +h: U32, xs: List<&2,L.Box>) -> List<&2,L.Box>:
+  match id xs:
+    case 0 rest: rest
+    case +n L.Box{+other,url,+t,span,+left,+height} <> +rest:
+      same = U32.is_eq(n,other) && U32.is_eq(t,y) && U32.is_eq(height,h)
+      +box : L.Box = L.Box{n,D.Web{to},y,U32.to_f32(w),x,h}
+      combine(same,box,left,L.Box{other,url,t,span,left,height},rest)
+    case n Nil{}: [L.Box{n,D.Web{to},y,U32.to_f32(w),x,h}]
+
+def rounded(x: F32) -> U32:
+  F32.to_u32(F32.round(x))
+
+def label(image: Bool, text: String, w: U32, h: U32) -> String:
+  match image:
+    case False{}: text
+    case True{}: String.take(text,U32.to_nat((w / U32.max(h,1) : U32)))
+
+def part(p: I.Part, sc: Scene, origin: U32, base: U32, paper: U32) -> Scene:
+  I.Part{I.Ink{serial,+font,fg,+bg,under,+id,to,+src,+up,down},+offset,len,ws} = p
+  Scene{Pen{end,after,+lines,links,n,+marks,+fills},+slots} = sc
+  +x = (origin + rounded(offset) : U32)
+  +w = U32.max(1,sub(rounded((offset + len : F32)),rounded(offset)))
+  +y = sub(base,up)
+  +h = (up + down : U32)
+  +word = String.join(List.reverse(&2,String,ws)," ")
+  +pic = Bool.not(String.is_empty(src))
+  +show = Bool.not(pic) || ((h >= F.height(font)) && (w >= F.height(font)) : U32)
+  text = label(pic,word,w,F.height(font))
+  row : F.Line = F.Line{y,font,text}
+  mark : Mark = Mark{y,F.height(font),x,U32.to_f32(w),fg,under,id}
+  boxes = link_box(id,to,x,y,w,h,links)
+  paint = Bool.pick(List<&2,Fill>,pic || Bool.not(U32.is_eq(bg,paper)),Fill{x,y,w,h,bg} <> fills,fills)
+  images = Bool.pick(List<&2,T.Slot>,pic,T.Slot{T.Asset{src,w,h,bg},x,y} <> slots,slots)
+  pen : Pen = Pen{end,after,Bool.pick(List<&2,F.Line>,show,row <> lines,lines),boxes,U32.max(id,n),
+    Bool.pick(List<&2,Mark>,show,mark <> marks,marks),paint}
+  Scene{pen,images}
+
+def parts(xs: List<&2,I.Part>, sc: Scene, +x: U32, +y: U32, +bg: U32) -> Scene:
+  match xs:
+    case Nil{}: sc
+    case p <> rest: parts(rest,part(p,sc,x,y,bg),x,y,bg)
+
+def compose(xs: List<&2,I.Row>, sc: Scene, +x: U32, +y: U32, +w: U32, +a: U32, +bg: U32) -> Scene:
+  match xs:
+    case Nil{}: sc
+    case I.Row{up,down,used,rev} <> rest:
+      +base = (y + up : U32)
+      origin = (x + align(a,sub(w,rounded(used))) : U32)
+      here = parts(List.reverse(&2,I.Part,rev),sc,origin,base,bg)
+      compose(rest,here,x,(base + down : U32),w,a,bg)
+
+def height_of(xs: List<&2,I.Row>) -> U32:
+  match xs:
+    case Nil{}: 0
+    case I.Row{a,b,u,rev} <> rest: (a + b + height_of(rest) : U32)
+
+def paragraph(sc: Scene, +s: S.Style, col: Column, spans: List<&2,C.Span>, fs: F.Fonts, vh: U32, paper: U32) -> Scene:
+  Scene{Pen{y,prev,lines,boxes,+n,marks,+fills},images} = sc
+  S.Style{fg,+bg,z,line,bold,a,u,hide,t,r,b,l,i,j,k,o,css,m} = s
+  Column{x,+w,left,outer,+pt,pb,before,after} = col
+  +start = (y + U32.max(prev,before) : U32)
+  +rows = I.layout(spans,s,fs,w,vh,n)
+  +h = (pt + height_of(rows) + pb : U32)
+  behind = Bool.pick(List<&2,Fill>,U32.is_eq(bg,paper),fills,Fill{left,start,outer,h,bg} <> fills)
+  pen : Pen = Pen{(start + h : U32),after,lines,boxes,n,marks,behind}
+  compose(rows,Scene{pen,images},x,(start + pt : U32),w,a,bg)
+
+def content(node: C.Block, subitems: List<&2,Piece>, +t: X.Track, fs: F.Fonts, vh: U32, +id: U32) -> Scene:
   match node:
+    case C.Paragraph{s,spans}:
+      X.Track{axis,wr,j,a,r,c,+w,h,bg} = t
+      paragraph(Scene{blank(id),[]},s,Column{0,w,0,w,0,0,0,0},spans,fs,vh,bg)
     case C.Group{s,opt,children}:
       X.Track{axis,wr,j,a,r,c,w,h,bg} = t
       arrange(X.row(axis),t,subitems,id)
@@ -348,7 +409,7 @@ def pieces(fuel: Nat, xs: List<&2,X.Box>, +fs: F.Fonts, +vh: U32, +id: U32) -> L
       +track = X.track(node,w,h,vh)
       children = X.arrange(track,X.children(node),fs,vh)
       nested = pieces(n,children,fs,vh,id)
-      +sc = content(node,nested,track,fs,id)
+      +sc = content(node,nested,track,fs,vh,id)
       hgt = (pt + U32.max(h,length(sc)) + pb : U32)
       Piece{box,sc,hgt} <> pieces(n,rest,fs,vh,count(sc))
 
@@ -368,6 +429,9 @@ def flow(xs: List<&2,C.Block>, +fs: F.Fonts, +x: U32, +w: U32, +vh: U32, +bg: U3
       Pen{y,margin,lines,links,n,marks,fills} = p
       page : F.Page = F.Page{0,(y + margin + tail : U32),List.reverse(&2,F.Line,lines)}
       (L.Layout{page,links,n},Styled{bg,List.reverse(&2,Mark,marks),fills,List.reverse(&2,T.Slot,images)})
+    case C.Paragraph{+s,spans} <> rest:
+      +placed = paragraph(Scene{p,images},s,column(s,x,w,vh),spans,fs,vh,bg)
+      flow(rest,fs,x,w,vh,bg,tail,scene_pen(placed),scene_images(placed))
     case C.Group{s,opt,children} <> rest:
       track : X.Track = X.Track{0,0,0,0,0,0,w,0,bg}
       +prev : Scene = Scene{p,images}

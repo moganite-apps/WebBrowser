@@ -50,10 +50,11 @@ def compute(+tag: String, +props: List<&2,D.Prop>, parent: Style) -> Style:
   +gap = Bool.pick(U32,title,1000067,Bool.pick(U32,para,1000100,margin))
   +ink = C.get(props,"color",Bool.pick(U32,link,238,fg))
   +back = C.get(props,"background-color",V.clear())
+  +display = C.get(props,"display",0)
   Style{Bool.pick(U32,U32.is_eq(ink,V.clear()),fg,ink),Bool.pick(U32,U32.is_eq(back,V.clear()),bg,back),size,line_code,
     C.get(props,"font-weight",Bool.pick(U32,title || String.eq(tag,"strong") || String.eq(tag,"b"),1,bold)),
     C.get(props,"text-align",align),C.get(props,"text-decoration",Bool.pick(U32,link,1,under)),
-    C.get(props,"display",0),C.get(props,"margin-top",gap),C.get(props,"margin-right",margin),
+    Bool.pick(U32,(display < 3 : U32),display,0),C.get(props,"margin-top",gap),C.get(props,"margin-right",margin),
     C.get(props,"margin-bottom",gap),C.get(props,"margin-left",margin),
     C.get(props,"padding-top",0),C.get(props,"padding-right",0),C.get(props,"padding-bottom",0),C.get(props,"padding-left",0),
     C.get(props,"width",6000000),C.get(props,"max-width",6000000)}

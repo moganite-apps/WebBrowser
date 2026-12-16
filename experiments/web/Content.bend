@@ -6,7 +6,12 @@ import ./Address.bend as A
 import ../navigation/Pages.bend as D
 import ../reader/Article.bend as B
 
+type Span is Data:
+  Run{style: S.Style, space: Bool, anchor: U32, to: String, text: String, src: String, width: U32, height: U32}
+  Break{}
+
 type Block is Data:
+  Paragraph{style: S.Style, spans: List<&2,Span>}
   Block{style: S.Style, item: D.Item}
   Group{style: S.Style, options: X.Options, children: +List<Block>}
   Picture{style: S.Style, src: String, width: U32, height: U32, target: String, alt: String}
@@ -72,6 +77,7 @@ def unpack(same: Bool, css: String, previous: S.Style) -> Maybe<&2,S.Style>:
 
 def style_of(b: Block) -> S.Style:
   match b:
+    case Paragraph{s,runs}: s
     case Block{s,x}: s
     case Picture{s,url,w,h,to,alt}: s
     case Group{s,o,children}: s
@@ -110,9 +116,41 @@ def leaf(key: String, b: Maybe<&2,Block>) -> Token:
     case Some{x}: Leaf{key,x}
     case _: Invalid{}
 
+# Reuse the address and image checks of ordinary leaf records. The local
+# anchor number distinguishes adjacent links, even with the same URL.
+def span(key: U32, gap: Bool, b: Maybe<&2,Block>) -> Maybe<&2,Span>:
+  match b:
+    case Some{Block{s,D.TextBlock{B.Block{r,t}}}}: Some{Run{s,gap,0,"",t,"",0,0}}
+    case Some{Block{s,D.Anchor{D.Web{u},t}}}: Some{Run{s,gap,key,u,t,"",0,0}}
+    case Some{Picture{s,src,w,h,u,alt}}: Some{Run{s,gap,key,u,alt,src,w,h}}
+    case _: None{}
+
+def fragment(fields: List<&2,String>) -> Maybe<&2,Span>:
+  match fields:
+    case "B" <> Nil{}: Some{Break{}}
+    case k <> gap <> css <> parts:
+      +id = S.number(k)
+      +space = S.number(gap)
+      item = span(id,U32.is_eq(space,1),entry(S.read(css),parts))
+      Bool.pick(Maybe<&2,Span>,((id <= 250) && (space <= 1) : U32),item,None{})
+    case _: None{}
+
+def paragraph(fuel: Nat, s: S.Style, xs: List<&2,String>, part: Maybe<&2,Span>, out: List<&2,Span>) -> Maybe<&2,Block>:
+  match fuel xs part:
+    case 1n+n x <> rest Some{r}:
+      paragraph(n,s,rest,fragment(String.split(x,Chr{31})),r <> out)
+    case _ Nil{} Some{r}: Some{Paragraph{s,List.reverse(&2,Span,r <> out)}}
+    case _ _ _: None{}
+
+def rich(css: String, parts: List<&2,String>, style: Maybe<&2,S.Style>) -> Token:
+  match parts style:
+    case x <> rest Some{s}: leaf(css,paragraph(240n,s,rest,fragment(String.split(x,Chr{31})),[]))
+    case _ _: Invalid{}
+
 def record(kind: String, css: String, rest: List<&2,String>, style: Maybe<&2,S.Style>) -> Token:
   match kind rest:
     case "F" opts <> Nil{}: start(style,X.parse(opts))
+    case "J" parts: rich(css,parts,style)
     case k xs: leaf(css,entry(style,k <> xs))
 
 def token(fields: List<&2,String>, old: String, previous: S.Style) -> Token:

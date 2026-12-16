@@ -73,6 +73,44 @@ def size(+code: U32, em: U32, part: U32, vh: U32, fallback: U32, inset: U32) -> 
 def text_width(st: F.Style, s: String) -> U32:
   F32.to_u32(F32.ceil(F.measure(st,s)))
 
+type Dims is Data:
+  Dims{width: U32, height: U32}
+
+def dimensions(+a: U32, +b: U32, +span: U32, css: U32) -> Dims:
+  fallback = Bool.pick(U32,U32.is_zero(b),160,U32.max(1,(b * 16 / 9 : U32)))
+  +aw = Bool.pick(U32,U32.is_zero(a),fallback,a)
+  +ah = Bool.pick(U32,U32.is_zero(b),U32.max(1,(aw * 9 / 16 : U32)),b)
+  +w = U32.min(384,Bool.pick(U32,U32.is_eq(css,6000000),U32.min(span,aw),span))
+  +h = U32.min(256,U32.max(1,(w * ah / aw : U32)))
+  Dims{U32.max(1,U32.min(w,(256 * aw / ah : U32))),h}
+
+def width(pair: Dims) -> U32:
+  Dims{w,h} = pair
+  w
+
+def height(pair: Dims) -> U32:
+  Dims{w,h} = pair
+  h
+
+def picture(style: S.Style, aw: U32, ah: U32, +w: U32, +vh: U32) -> Dims:
+  S.Style{fg,bg,+z,line,bold,a,u,hide,t,r,b,l,i,j,k,o,+css,limit} = style
+  room = U32.min(size(limit,z,w,vh,w,0),size(css,z,w,vh,w,0))
+  dimensions(aw,ah,U32.max(1,U32.min(w,room)),css)
+
+def run_width(src: String, +s: S.Style, text: String, a: U32, b: U32, fs: F.Fonts, w: U32, h: U32) -> U32:
+  match src:
+    case SNil{}: text_width(font(s,fs),text)
+    case _: width(picture(s,a,b,w,h))
+
+def inline_width(xs: List<&2,C.Span>, +fs: F.Fonts, +w: U32, +vh: U32, +used: U32, best: U32) -> U32:
+  match xs:
+    case Nil{}: U32.max(used,best)
+    case C.Break{} <> rest: inline_width(rest,fs,w,vh,0,U32.max(used,best))
+    case C.Run{+s,gap,id,to,text,src,a,b} <> rest:
+      len = run_width(src,s,text,a,b,fs,w,vh)
+      space = Bool.pick(U32,gap && (used > 0 : U32),text_width(font(s,fs)," "),0)
+      inline_width(rest,fs,w,vh,(used + space + len : U32),best)
+
 # Natural widths are needed for auto bases. No glyph rasterization here.
 def natural(n: Nat, xs: List<&2,C.Block>, +fs: F.Fonts, +w: U32, +vh: U32, +horizontal: Bool) -> U32:
   match n xs:
@@ -84,6 +122,10 @@ def natural(n: Nat, xs: List<&2,C.Block>, +fs: F.Fonts, +w: U32, +vh: U32, +hori
       Bool.pick(U32,horizontal,(v + more : U32),U32.max(v,more))
     case 1n++k C.Block{s,D.Anchor{r,t}} <> rest:
       +v = text_width(font(s,fs),t)
+      +more = natural(k,rest,fs,w,vh,horizontal)
+      Bool.pick(U32,horizontal,(v + more : U32),U32.max(v,more))
+    case 1n++k C.Paragraph{s,spans} <> rest:
+      +v = inline_width(spans,fs,w,vh,0,0)
       +more = natural(k,rest,fs,w,vh,horizontal)
       Bool.pick(U32,horizontal,(v + more : U32),U32.max(v,more))
     case 1n++k C.Picture{s,src,+aw,ah,to,alt} <> rest:

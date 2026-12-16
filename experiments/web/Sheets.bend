@@ -62,6 +62,20 @@ def text(xs: List<&2,Dom.Node>) -> String:
     case Dom.TextNode{s,id} <> tail: s ++ text(tail)
     case _: ""
 
+# Do not discard inline boundaries on pages that have no stylesheet.
+# A standalone link between blocks still uses the small reader.
+def mixed(xs: List<&2,Dom.Node>, prev: Bool, anchor: Bool) -> Bool:
+  match xs:
+    case Nil{}: False{}
+    case Dom.TextNode{s,id} <> rest: anchor || mixed(rest,True{},False{})
+    case Dom.Element{+tag,a,c} <> rest:
+      +link = String.eq(tag,"a")
+      (prev && link) || mixed(rest,link,link)
+
+def markup(+tag: String, xs: List<&2,Dom.Node>) -> Bool:
+  String.eq(tag,"strong") || String.eq(tag,"b") || String.eq(tag,"br") || String.eq(tag,"span")
+    || mixed(xs,False{},False{})
+
 def collect(fuel: Nat, xs: List<&2,Dom.Node>, +origin: U.Abs, +base: U.Abs, plan: Plan) -> Plan:
   match fuel xs:
     case 1n+n Dom.Element{"style",attrs,children} <> rest:
@@ -79,9 +93,9 @@ def collect(fuel: Nat, xs: List<&2,Dom.Node>, +origin: U.Abs, +base: U.Abs, plan
       Plan{i,ss,js} = plan
       needed = Bool.not(String.is_empty(Pic.source(Pic.Site{origin,base},a)) && String.is_empty(H.attr(a,"style")))
       collect(n,rest,origin,base,Plan{i || needed,ss,js})
-    case 1n+n Dom.Element{tag,a,c} <> rest:
+    case 1n+n Dom.Element{tag,a,+c} <> rest:
       Plan{i,ss,js} = plan
-      more = i || Bool.not(String.is_empty(H.attr(a,"style")))
+      more = i || Bool.not(String.is_empty(H.attr(a,"style"))) || markup(tag,c)
       collect(n,List.append(&2,Dom.Node,c,rest),origin,base,Plan{more,ss,js})
     case 1n+n node <> rest: collect(n,rest,origin,base,plan)
     case _ _:

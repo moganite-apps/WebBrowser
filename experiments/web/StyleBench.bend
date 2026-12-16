@@ -30,6 +30,19 @@ def css() -> String:
 def sheet() -> String:
   "<style>" ++ css() ++ "</style>"
 
+# The same 48 paragraphs with an inline style boundary in each.
+def mixed(n: Nat) -> String:
+  match n:
+    case 0n: ""
+    case 1n++m:
+      "<p class='copy'>A page with <strong>text and a second line</strong> of words to measure the cost of reading, wrapping and scrolling. N" ++ Nat.show(m) ++ "</p>" ++ mixed(m)
+
+def fixture(source: String) -> String:
+  match source:
+    case "inline":
+      "<!doctype html><head>" ++ sheet() ++ "</head><body><h1>One day by the sea</h1><a href='/two'>Next page</a>" ++ mixed(48n) ++ "</body>"
+    case css: markup(css,"N")
+
 # Resolve a fixture in memory. No network latency enters a scroll sample.
 def resolved(linked: Bool, html: String) -> String:
   match linked:
@@ -73,7 +86,7 @@ def run(+source: String, +cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
   +s = B.initial(cfg)
   do IO<Unit>:
     +t : Nat <- IO.now()
-    html : String = markup(source,"N")
+    html : String = fixture(source)
     +first : B.State = B.land(reply(html,String.starts_with(source,"<link")),page(s),one,cfg,False{})
     Q.assert(String.eq(B.current(page(first)),"https://site.test/one"),"load")
     +parsed : Nat <- IO.now()
@@ -92,6 +105,7 @@ def run(+source: String, +cfg: B.Config, +fs: F.Fonts) -> IO(Unit):
 def choose(xs: List<String>) -> String:
   match xs:
     case _ <> "plain" <> Nil{}: ""
+    case _ <> "inline" <> Nil{}: "inline"
     # Same text and widths as styled, with all 50 items in one flex column.
     case _ <> "column" <> Nil{}: "<style>" ++ css() ++ "body{display:flex;flex-direction:column}</style>"
     case _ <> "linked" <> Nil{}: "<link rel='stylesheet' href='theme.css'>"

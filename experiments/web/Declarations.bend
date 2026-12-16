@@ -32,8 +32,8 @@ def align(s: String) -> U32:
 def display(s: String) -> U32:
   match s:
     case "none": 1
-    case "block": 0
-    case "inline": 0
+    case "block": 3
+    case "inline": 4
     case "inline-block": 0
     case "flex": 2
     case "inline-flex": 2
