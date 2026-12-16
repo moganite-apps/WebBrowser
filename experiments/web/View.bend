@@ -310,10 +310,24 @@ def field_cell(side: U32, ps: D.Prims, x: U32, y: U32) -> D.Prims:
 def hit(x: U32, y: U32, side: U32, +u: U32, left: U32, right: U32) -> Bool:
   D.Bin.touch(x,y,side,left,(8 * u : U32),right,(44 * u : U32),0,0,0,0,0,0,0,0)
 
+# Tile.go already merges the four pixels of a solid 2 x 2 square.
+# Also fold solid 4, 8 and 16 px squares in the freshly painted tile.
+# A flat leaf is exact only when all four children have the same colour.
+def join(a: Image, b: Image, c: Image, d: Image) -> Image:
+  match a b c d:
+    case Pix{p} Pix{q} Pix{r} Pix{s}: D.Quad.end(p,q,r,s)
+    case nw ne sw se: Qua{nw,ne,sw,se}
+
+def fold(n: Nat, tile: Image) -> Image:
+  match n tile:
+    case 1n++m Qua{a,b,c,d}:
+      join(fold(m,a),fold(m,b),fold(m,c),fold(m,d))
+    case _ img: img
+
 def tiles(n: Nat, dirty: Bool, old: Image, ps: D.Prims, +x: U32, +y: U32, +u: U32, +l: U32, +r: U32) -> Image:
   match n dirty old:
     case _ False{} img: img
-    case 0n True{} img: D.Tile.go(ps,x,y,img)
+    case 0n True{} img: fold(3n,D.Tile.go(ps,x,y,img))
     case 1n++m True{} Qua{a,b,c,d}:
       +half = U32.shln(16,m)
       +xx = (x + half : U32)

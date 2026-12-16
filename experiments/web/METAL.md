@@ -1,5 +1,7 @@
 # The first keystroke and Metal
 
+The [continuous typing follow-up](TYPING.md) investigates the later 40–43 ms stalls using windowless replays.
+
 This follows [the first edit trace](COSTS.md#the-26-ms-first-edit). The native window and its default worker count, the 16 ms idle interval and the page renderer are unchanged. No frame is sent just to warm up Metal.
 
 ## What triggered the second mapping

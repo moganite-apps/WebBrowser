@@ -9,6 +9,7 @@ import ./Field.bend as Field
 import ../reader/Flow.bend as F
 import ../reader/Paint.bend as R
 import ../redraw/Check.bend as Q
+import ../redraw/Bench.bend as Bench
 
 def edit(s: B.State, text: String, error: String) -> B.State:
   B.State{Test.page(s),B.Editing{Field.select(text),error},False{}}
@@ -93,9 +94,30 @@ def run(+fs: F.Fonts, +u: U32, +width: U32, +height: U32) -> IO(Unit):
     home(cfg,fs,u,w,h)
     photos(cfg,fs,u,w,h)
 
+# Rendering a growing address must leave fewer image leaves than a
+# full redraw, while preserving the colour of every physical pixel.
+def smaller(last: V.Frame, ref: V.Frame) -> IO(Unit):
+  V.Frame{+a,i} = last
+  V.Frame{+b,j} = ref
+  +before = Bench.leaves(b)
+  +after = Bench.leaves(a)
+  do IO<Unit>:
+    Q.assert(U32.is_zero(Q.diff(11n,a,b,0,0,1600,1120)),"typed pixels changed")
+    Q.assert((after < before : U32),"expected a smaller address tree")
+    IO.print("frame leaves " ++ U32.show(before) ++ " -> " ++ U32.show(after))
+
+def repeat_key(n: Nat, +s: B.State, frame: V.Frame, +fs: F.Fonts) -> IO(Unit):
+  match n frame:
+    case 0n last: smaller(last,V.draw(s,fs,2,1600,1120,True{},[]))
+    case 1n+m V.Frame{old,runs}:
+      +next = E.type_text("a",s)
+      repeat_key(m,next,V.edit(s,old,next,fs,2,1600,1120,runs),fs)
+
 def main() -> IO(Unit):
   do IO<Unit>:
     +fs : F.Fonts <- F.prepared("build/reader/")
+    +start : B.State = B.initial(B.Config{"build/web/Rede",fs,800,508,2})
+    repeat_key(37n,start,V.draw(start,fs,2,1600,1120,False{},[]),fs)
     run(fs,1,800,560)
     run(fs,2,800,560)
     run(fs,1,381,297)

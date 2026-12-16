@@ -1,0 +1,46 @@
+series	run	path	input	keys	home_heap_KiB	first_key_KiB	last_key_KiB	growth_key_phase_KiB
+depth1	1	Before	letters	37	7841	2	34	1 input 2|29 draw 32
+depth1	2	Before	url	48	7713	2	34	1 input 2|36 draw 32
+depth1	3	Before	long	106	7713	2	1730	1 input 2|32 draw 32|54 draw 32|77 draw 32|79 draw 32|82 draw 96|84 draw 128|85 draw 192|86 draw 160|87 draw 160|88 draw 192|89 draw 128|91 draw 32|92 draw 32|93 draw 32|95 draw 64|96 draw 128|98 draw 32|100 draw 128|102 draw 32|105 draw 32|106 draw 32
+depth1	4	Before	url	48	7425	2	34	1 input 2|36 draw 32
+depth1	5	Before	letters	37	7521	2	34	1 input 2|31 draw 32
+depth1	6	Before	letters	37	7649	2	34	1 input 2|22 draw 32
+depth1	7	Before	url	48	7905	2	66	1 input 2|24 draw 32|45 draw 32
+depth1	8	Before	long	106	7745	2	1922	1 input 2|38 draw 32|61 draw 32|79 draw 64|80 draw 64|81 draw 96|82 draw 32|83 draw 32|84 draw 128|85 draw 256|86 draw 160|87 draw 32|89 draw 32|91 draw 32|92 draw 192|93 draw 192|95 draw 64|97 draw 32|98 draw 128|99 draw 192|101 draw 64|102 draw 32|105 draw 32
+depth1	9	Before	letters	37	7297	2	34	1 input 2|35 draw 32
+depth1	10	Before	url	48	7745	2	34	1 input 2|27 draw 32
+depth2	1	Fold	url	48	7681	2	2	1 input 2
+depth2	2	Fold	letters	37	7713	2	2	1 input 2
+depth2	3	Fold	long	106	7681	2	2114	1 input 2|79 draw 256|80 draw 128|81 draw 192|82 draw 160|83 draw 128|86 draw 32|89 draw 96|90 draw 160|91 draw 160|92 draw 192|93 draw 160|94 draw 192|95 draw 64|96 draw 96|99 draw 32|103 draw 32|106 draw 32
+depth2	4	Fold	url	48	7809	2	2	1 input 2
+depth2	5	Fold	letters	37	7713	2	2	1 input 2
+depth2	6	Fold	letters	37	7777	2	2	1 input 2
+depth2	7	Fold	url	48	7585	2	2	1 input 2
+depth2	8	Fold	long	106	7681	2	1666	1 input 2|79 draw 192|81 draw 128|82 draw 192|83 draw 160|87 draw 32|88 draw 32|89 draw 128|90 draw 224|92 draw 64|93 draw 160|94 draw 160|97 draw 32|101 draw 32|103 draw 96|104 draw 32
+depth2	9	Fold	url	48	7841	2	2	1 input 2
+depth2	10	Fold	letters	37	7873	2	2	1 input 2
+depth3	1	Fold	letters	37	7585	2	2	1 input 2
+depth3	2	Fold	url	48	7617	2	2	1 input 2
+depth3	3	Fold	long	106	7649	2	2114	1 input 2|79 draw 160|80 draw 32|81 draw 128|82 draw 160|83 draw 160|84 draw 160|86 draw 64|88 draw 64|89 draw 128|90 input 32|91 draw 64|92 draw 160|93 draw 288|95 draw 96|96 draw 64|99 draw 32|101 draw 32|102 draw 32|104 draw 96|105 draw 128|106 draw 32
+depth3	4	Fold	url	48	7777	2	2	1 input 2
+depth3	5	Fold	letters	37	7841	2	2	1 input 2
+depth3	6	Fold	letters	37	7841	2	2	1 input 2
+depth3	7	Fold	url	48	7873	2	2	1 input 2
+depth3	8	Fold	long	106	7489	2	1794	1 input 2|79 draw 128|80 draw 32|81 draw 192|83 draw 64|84 draw 224|85 input 32|85 draw 160|86 draw 160|87 draw 128|88 draw 32|89 draw 32|91 draw 32|92 draw 32|93 draw 64|95 draw 128|98 draw 32|99 draw 128|100 draw 128|102 draw 32|105 draw 32
+depth3	9	Fold	letters	37	7649	2	2	1 input 2
+depth3	10	Fold	url	48	7809	2	2	1 input 2
+depth4	1	Before	url	48	7873	2	34	1 input 2|30 draw 32
+depth4	2	Before	letters	37	7809	2	34	1 input 2|20 draw 32
+depth4	3	Before	long	106	7681	2	2018	1 input 2|22 draw 32|44 draw 32|67 draw 32|81 draw 128|82 draw 192|83 draw 160|85 draw 32|86 draw 32|87 draw 96|88 draw 224|89 draw 32|91 draw 32|92 draw 64|93 draw 128|94 draw 128|95 draw 224|96 draw 192|97 draw 160|99 draw 32|103 draw 32|106 draw 32
+depth4	4	Before	url	48	7809	2	66	1 input 2|26 draw 32|48 draw 32
+depth4	5	Before	letters	37	7553	2	34	1 input 2|25 draw 32
+depth4	6	Before	letters	37	7617	2	34	1 input 2|27 draw 32
+depth4	7	Before	url	48	7841	2	66	1 input 2|19 draw 32|41 draw 32
+depth4	8	Before	long	106	7841	2	1762	1 input 2|30 draw 32|53 draw 32|75 draw 32|80 draw 64|81 draw 64|82 draw 32|83 draw 160|84 draw 192|86 draw 32|88 draw 64|91 draw 32|93 draw 64|94 draw 192|95 draw 192|96 draw 160|97 draw 128|98 draw 32|101 draw 32|103 draw 128|104 draw 32|105 draw 64
+depth4	9	Before	url	48	8033	2	34	1 input 2|33 draw 32
+depth4	10	Before	letters	37	7649	2	34	1 input 2|34 draw 32
+clipcheck	1	Clip	long	106	7393	2	2	1 input 2
+clipcheck	2	Clip	long	106	7841	2	2	1 input 2
+splitcheck	1	Bands	long	106	7681	2	2	1 input 2
+splitcheck	2	Bands	long	106	7553	2	2	1 input 2
+splitcheck	3	Bands	letters	37	7553	2	2	1 input 2
