@@ -1,6 +1,7 @@
 # Formatting contexts travel through the worker protocol, with lengths
 # still in CSS units. Resolve them against the new width on every reflow.
 import Base
+import ./Background.bend as Bg
 import ./GridTemplate.bend as G
 import ./Style.bend as S
 import ./Cascade.bend as C
@@ -17,10 +18,10 @@ type Role is Data:
 
 type Options is Data:
   Options{axis: U32, wrap: U32, justify: U32, align: U32, rows: U32, cols: U32,
-    grow: U32, shrink: U32, basis: U32, self: U32, height: U32, border: U32, dx: U32, dy: U32, role: Role}
+    grow: U32, shrink: U32, basis: U32, self: U32, height: U32, border: U32, dx: U32, dy: U32, role: Role, layer: Bg.Layer}
 
 def defaults() -> Options:
-  Options{0,0,0,0,0,0,0,100,6000000,4,6000000,0,0,0,Normal{}}
+  Options{0,0,0,0,0,0,0,100,6000000,4,6000000,0,0,0,Normal{},Bg.Flat{}}
 
 def opposite(+code: U32) -> U32:
   match code:
@@ -47,7 +48,7 @@ def prepare(needed: Bool, +p: List<&2,D.Prop>, mode: U32, rel: Bool) -> String:
     case True{} _: encode(p,0,rel)
 
 def role(o: Options) -> Role:
-  Options{d,w,j,a,r,c,g,s,b,v,h,z,x,y,k} = o
+  Options{d,w,j,a,r,c,g,s,b,v,h,z,x,y,k,layer} = o
   k
 
 def read(values: List<&2,U32>, role: Role) -> Maybe<&2,Options>:
@@ -56,7 +57,7 @@ def read(values: List<&2,U32>, role: Role) -> Maybe<&2,Options>:
       ok = ((d <= 4) && (w <= 1) && (j <= 6) && (a <= 3) && (r < 5000000) && (c < 5000000)
         && (g < 1000000) && (s < 1000000) && (b <= 6000000) && (v <= 4) && (h <= 6000000)
         && (z <= 1) && (x < 12000000) && (y < 12000000) : U32)
-      Bool.pick(Maybe<&2,Options>,ok,Some{Options{d,w,j,a,r,c,g,s,b,v,h,z,x,y,role}},None{})
+      Bool.pick(Maybe<&2,Options>,ok,Some{Options{d,w,j,a,r,c,g,s,b,v,h,z,x,y,role,Bg.Flat{}}},None{})
     case _: None{}
 
 def fields(s: String, role: Role) -> Maybe<&2,Options>:
@@ -92,3 +93,13 @@ def decode(value: String) -> Maybe<&2,Options>:
 
 def parse(+value: String) -> Maybe<&2,Options>:
   Bool.pick(Maybe<&2,Options>,Nat.is_le(String.length(value),160n),decode(String.take(value,160n)),None{})
+
+def layer(o: Options) -> Bg.Layer:
+  Options{d,w,j,a,r,c,g,s,b,v,h,z,x,y,k,l} = o
+  l
+
+def with_image(o: Maybe<&2,Options>, img: Bg.Layer) -> Maybe<&2,Options>:
+  match o:
+    case Some{Options{d,w,j,a,r,c,g,s,b,v,h,z,x,y,k,l}}:
+      Some{Options{d,w,j,a,r,c,g,s,b,v,h,z,x,y,k,img}}
+    case _: None{}

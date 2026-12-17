@@ -16,6 +16,7 @@ def color(+rgb: U32) -> Web.Col:
 def fills(xs: List<&2,W.Fill>, +lo: U32, +hi: U32, +u: F32, tail: D.Prims) -> D.Prims:
   match xs:
     case Nil{}: tail
+    case W.Texture{k,x,y,w,h,a,b} <> rest: fills(rest,lo,hi,u,tail)
     case W.Fill{x,+y,w,h,c} <> rest:
       +more = fills(rest,lo,hi,u,tail)
       +a = U32.max(y,lo)

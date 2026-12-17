@@ -1,6 +1,7 @@
 # A pure wheel update leaves the document in place. Share subtrees of
 # the previous frame only where both viewports see the same content.
 import Base
+import ./Underlay.bend as Under
 import ./View.bend as V
 import ./Blit.bend as Blit
 import ./Gallery.bend as G
@@ -236,14 +237,16 @@ def pictures(+k: Nat, code: U32, +band: Band, +idx: Regions.Index, +x: U32, +y: 
       Qua{nw,ne,sw,se}
     case _ _: V.area(k,False{},idx,x,y,w,h)
 
-def photo_paint(ok: Bool, +band: Band, +s: B.State, runs: List<&2,R.Run>, +k: Nat, +w: U32, +h: U32) -> Image:
+def photo_paint(ok: Bool, +band: Band, +s: B.State, +runs: List<&2,R.Run>, +k: Nat, +w: U32, +h: U32) -> Image:
   match ok:
     case True{}:
-      Band{old,size,delta,lo,hi} = band
-      B.State{B.Page{m,paper,l,r,u},mode,cmd} = s
+      Band{old,size,delta,+lo,+hi} = band
+      B.State{B.Page{+m,+paper,l,r,u},mode,cmd} = s
       img = pictures(k,3,band,V.indexed(s,2,w,h,runs),0,0,w,h)
-      Photos.edges(paper,img,C.offset(m),size,w,h,lo,hi)
-    case False{}: V.overlay(s,V.body_image(2,s,w,h,k,runs),2,w,h)
+      above = Under.paint(paper,m,runs,img,2,w,h,(L.bar() * 2 : U32),lo)
+      both = Under.paint(paper,m,runs,above,2,w,h,hi,h)
+      Photos.edges(paper,both,C.offset(m),size,w,h,lo,hi)
+    case False{}: V.composite(s,V.body_image(2,s,w,h,k,runs),2,w,h,runs)
 
 # One small icon is at most as large as a 128 px cell at 2x. Keep the text
 # traversal for those pages and composite the icon over it. A cached
@@ -251,6 +254,7 @@ def photo_paint(ok: Bool, +band: Band, +s: B.State, runs: List<&2,R.Run>, +k: Na
 type Coverage is Data:
   TextOnly{}
   Icon{}
+  Backdrops{}
   Gallery{}
 
 def coverage(slots: List<&2,T.Slot>) -> Coverage:
@@ -260,12 +264,32 @@ def coverage(slots: List<&2,T.Slot>) -> Coverage:
       Bool.pick(Coverage,((w <= 64) && (h <= 64) : U32),Icon{},Gallery{})
     case _: Gallery{}
 
+# A background lives under the glyphs. Reuse the same 16 px boundary
+# tiles as the text instead of repainting the whole photo boundary cell.
+def kind(images: List<&2,T.Slot>, shown: List<&2,T.Slot>) -> Coverage:
+  match images shown:
+    case _ Nil{}: TextOnly{}
+    case Nil{} _: Backdrops{}
+    case _ xs: coverage(xs)
+
 def visible(s: B.State, height: U32) -> Coverage:
   match s:
-    case B.State{B.Page{m,W.Paper{d,c,G.State{entry <> rest,j,v}},l,r,u},mode,cmd}:
+    case B.State{B.Page{m,W.Paper{d,+c,G.State{entry <> rest,j,v}},l,r,u},mode,cmd}:
       +top = C.offset(m)
-      coverage(G.visible(W.slots(c),top,(top + P.height(height,2) : U32)))
+      kind(W.photos(c),G.visible(W.slots(c),top,(top + P.height(height,2) : U32)))
     case _: TextOnly{}
+
+def backdrops(ok: Bool, +band: Band, +s: B.State, +runs: List<&2,R.Run>, k: Nat, +w: U32, +h: U32) -> Image:
+  match ok:
+    case True{}:
+      Band{old,size,delta,lo,hi} = band
+      B.State{B.Page{+m,+paper,l,r,u},mode,cmd} = s
+      body = paint(True{},band,s,runs,k,w,h)
+      first = ((lo + 15) / 16 * 16 : U32)
+      last = (hi / 16 * 16 : U32)
+      a = Under.paint(paper,m,runs,body,2,w,h,(L.bar() * 2 : U32),first)
+      Under.paint(paper,m,runs,a,2,w,h,last,h)
+    case False{}: V.composite(s,V.body_image(2,s,w,h,k,runs),2,w,h,runs)
 
 def finish(photos: Coverage, +s: B.State, stable: Bool, +old: Image, delta: U32, lo: U32, hi: U32, +size: U32,
   +runs: List<&2,R.Run>, +k: Nat, +w: U32, +h: U32) -> V.Frame:
@@ -279,10 +303,14 @@ def finish(photos: Coverage, +s: B.State, stable: Bool, +old: Image, delta: U32,
       strip = V.toolbar(old,2,6n+k)
       img = photo_paint(stable,band,s,runs,k,w,h)
       V.Frame{V.seam(6n+k,Blit.quadrants(strip),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
+    case Backdrops{}:
+      band : Band = Band{old,size,delta,lo,hi}
+      img = backdrops(stable,band,s,runs,k,w,h)
+      V.Frame{V.seam(6n+k,Blit.quadrants(old),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
     case Icon{}:
       band : Band = Band{old,size,delta,lo,hi}
       body = paint(stable,band,s,runs,k,w,h)
-      img = V.overlay(s,body,2,w,h)
+      img = V.composite(s,body,2,w,h,runs)
       V.Frame{V.seam(6n+k,Blit.quadrants(old),Blit.quadrants(img),(L.bar() * 2 : U32),size),runs}
     case TextOnly{}:
       band : Band = Band{old,size,delta,lo,hi}

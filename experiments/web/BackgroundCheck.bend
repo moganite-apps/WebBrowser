@@ -55,7 +55,7 @@ def rules(+fs: F.Fonts) -> IO(Unit):
       && no_image("display:none","",cfg) && no_image("width:1px;height:1px","",cfg),"resets, hidden box and tracker")
     Q.assert(no_image("background-image:url(https://elsewhere.test/b.png)","",cfg)
       && no_image("background-image:url(//elsewhere.test/b.svg)","",cfg),"same origin")
-    Q.assert(no_image("","Visible",cfg) && no_image("","<a href='/ok'>Visible</a>",cfg),"foreground stays readable")
+    Q.assert(Bool.not(no_image("","Visible",cfg) || no_image("","<a href='/ok'>Visible</a>",cfg)),"text and links allow background images")
     IO.print("PASS CSS image selection, visibility, priority, URL bases and budgets")
 
 def site_config(fs: F.Fonts, w: U32) -> B.Config:

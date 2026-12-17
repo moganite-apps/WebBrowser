@@ -55,3 +55,67 @@ def box(+url: String, +w: U32, +h: U32) -> Box:
   ok = Bool.not(String.is_empty(url)) && ((w >= 100) && (w < 1000000) && (h >= 100) && (h < 1000000)
     && ((w >= 150) || (h >= 150)) : U32)
   Bool.pick(Box,ok,Box{url,V.pixels(w,0,0,0),V.pixels(h,0,0,0)},Empty{})
+
+# The size is relative to the padding box. A position percentage uses
+# the space left after sizing the picture, which can be negative.
+type Layer is Data:
+  Flat{}
+  Layer{url: String, x: U32, y: U32, width: U32, height: U32}
+
+def wire(l: Layer) -> String:
+  match l:
+    case Flat{}: ""
+    case Layer{src,x,y,w,h}: "\t" ++ String.join([src,U32.show(x),U32.show(y),U32.show(w),U32.show(h)],"\t")
+
+def active(l: Layer) -> Bool:
+  match l:
+    case Flat{}: False{}
+    case _: True{}
+
+def measure(s: String) -> U32:
+  +n = V.length(s)
+  Bool.pick(U32,(n < 4000000 : U32),n,V.invalid())
+
+def axis(s: String, vertical: Bool) -> U32:
+  match s:
+    case "left": Bool.pick(U32,vertical,V.invalid(),0)
+    case "top": Bool.pick(U32,vertical,0,V.invalid())
+    case "center": 3005000
+    case "right": Bool.pick(U32,vertical,V.invalid(),3010000)
+    case "bottom": Bool.pick(U32,vertical,3010000,V.invalid())
+    case SCon{'-',s}:
+      +n = measure(s)
+      Bool.pick(U32,(n < 4000000 : U32),(7000000 + n : U32),V.invalid())
+    case v: measure(v)
+
+def vertical(+s: String) -> Bool:
+  String.eq(s,"top") || String.eq(s,"bottom")
+
+def horizontal(+s: String) -> Bool:
+  String.eq(s,"left") || String.eq(s,"right")
+
+def position(xs: List<&2,String>) -> U32 & U32:
+  match xs:
+    case +a <> Nil{}:
+      Bool.pick(U32 & U32,vertical(a),(3005000,axis(a,True{})),(axis(a,False{}),3005000))
+    case +a <> +b <> Nil{}:
+      flip = (vertical(a) && (horizontal(b) || String.eq(b,"center"))) || (String.eq(a,"center") && horizontal(b))
+      Bool.pick(U32 & U32,flip,(axis(b,False{}),axis(a,True{})),(axis(a,False{}),axis(b,True{})))
+    case _: (V.invalid(),V.invalid())
+
+def extent(s: String) -> U32:
+  match s:
+    case "auto": 6000000
+    case v: measure(v)
+
+def dimensions(xs: List<&2,String>) -> U32 & U32:
+  match xs:
+    case a <> b <> Nil{}: (extent(a),extent(b))
+    case "auto" <> Nil{}: (6000000,6000000)
+    case _: (V.invalid(),V.invalid())
+
+def valid_axis(+n: U32) -> Bool:
+  ((n < 4000000) || ((n >= 7000000) && (n < 11000000)) : U32)
+
+def valid_size(+n: U32) -> Bool:
+  (n < 4000000 : U32) || U32.is_eq(n,6000000)

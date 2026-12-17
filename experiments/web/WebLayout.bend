@@ -1,6 +1,7 @@
 # Keep line geometry next to the common reader layout. Both picking and
 # painting use the same rounded x, baseline box and measured advance.
 import Base
+import ./Background.bend as Bg
 import ./Inline.bend as I
 import ./Photo.bend as T
 import ./Gallery.bend as G
@@ -20,6 +21,7 @@ type Mark is Data:
 
 type Fill is Data:
   Fill{x: U32, top: U32, width: U32, height: U32, bg: U32}
+  Texture{key: T.Asset, x: U32, top: U32, width: U32, height: U32, crop_x: U32, crop_y: U32}
 
 type Canvas is Data:
   Default{}
@@ -158,7 +160,20 @@ def reserve(p: Pen, +s: S.Style, col: Column, fs: F.Fonts, src: String, +aw: U32
     U32.max(n,id),Bool.pick(List<&2,Mark>,show,mark <> marks,marks),Fill{pos,start,w,h,bg} <> fills}
   Reservation{pen,T.Slot{T.Asset{src,w,h,bg},pos,start}}
 
+# The gallery schedules both kinds. Only foreground images are blitted
+# after the text. A background never adds a line, a link or a placeholder.
+def textures(xs: List<&2,Fill>, out: List<&2,T.Slot>) -> List<&2,T.Slot>:
+  match xs:
+    case Nil{}: out
+    case Texture{k,x,y,w,h,a,b} <> rest: textures(rest,T.Slot{k,x,y} <> out)
+    case _ <> rest: textures(rest,out)
+
 def slots(c: Canvas) -> List<&2,T.Slot>:
+  match c:
+    case Default{}: []
+    case Styled{bg,marks,fills,images}: textures(fills,images)
+
+def photos(c: Canvas) -> List<&2,T.Slot>:
   match c:
     case Default{}: []
     case Styled{bg,marks,fills,images}: images
@@ -226,6 +241,8 @@ def links_at(xs: List<&2,L.Box>, +x: U32, +y: U32, +final: Bool, tail: List<&2,L
 def fills_at(xs: List<&2,Fill>, +x: U32, +y: U32, +final: Bool, tail: List<&2,Fill>) -> List<&2,Fill>:
   match xs:
     case Nil{}: tail
+    case Texture{k,l,t,w,h,a,b} <> rest:
+      Texture{k,coordinate((l + x : U32),final),coordinate((t + y : U32),final),w,h,a,b} <> fills_at(rest,x,y,final,tail)
     case Fill{l,t,w,h,c} <> rest:
       Fill{coordinate((l + x : U32),final),coordinate((t + y : U32),final),w,h,c} <> fills_at(rest,x,y,final,tail)
 
@@ -247,6 +264,44 @@ def targets(node: C.Block, +id: U32, x: U32, y: U32, w: U32, h: U32, links: List
       target(O.role(o),L.Box{id,to,y,U32.to_f32(w),x,h},links)
     case _: links
 
+# Resolve each axis against the padding box once per layout. Percentages
+# can move an oversized image to the left or up. Crop the source in that
+# case, keeping the original bitmap dimensions in the gallery key.
+type Cut is Data:
+  Cut{offset: U32, skip: U32, visible: U32}
+
+def crop(+negative: Bool, +delta: U32, room: U32, picture: U32) -> Cut:
+  +skip = Bool.pick(U32,negative,delta,0)
+  +at = Bool.pick(U32,negative,0,delta)
+  Cut{at,skip,U32.min(sub(room,at),sub(picture,skip))}
+
+def axis(+code: U32, +room: U32, +pic: U32, em: U32) -> Cut:
+  +n = (code % 7000000 : U32)
+  +reverse = (n >= 3000000 : U32) && (pic > room : U32)
+  +gap = (U32.max(room,pic) - U32.min(room,pic) : U32)
+  crop(Bool.not(U32.is_eq(Bool.to_u32(reverse),Bool.to_u32((code >= 7000000 : U32)))),V.pixels(n,em,gap,0),room,pic)
+
+def clipped(a: Cut, b: Cut, k: T.Asset, x: U32, y: U32, +under: List<&2,Fill>) -> List<&2,Fill>:
+  Cut{l,s,+w} = a
+  Cut{t,v,+h} = b
+  keep = ((w > 0) && (h > 0) && (w + h > 2) : U32)
+  Bool.pick(List<&2,Fill>,keep,Texture{k,(x + l : U32),(y + t : U32),w,h,s,v} <> under,under)
+
+def surface(layer: Bg.Layer, s: S.Style, x: U32, y: U32, +w: U32, +h: U32, +under: List<&2,Fill>) -> List<&2,Fill>:
+  match layer s:
+    case Bg.Layer{src,dx,dy,sw,sh} S.Style{fg,bg,+em,line,bold,align,u,hide,t,r,b,l,i,j,k,o,a,m}:
+      +iw = size(sw,em,w,0)
+      +ih = size(sh,em,h,0)
+      asset : T.Asset = T.Asset{src,iw,ih,bg}
+      out = clipped(axis(dx,w,iw,em),axis(dy,h,ih,em),asset,x,y,under)
+      Bool.pick(List<&2,Fill>,T.valid(iw,ih),out,under)
+    case _ _: under
+
+def backdrop(node: C.Block, x: U32, y: U32, w: U32, h: U32, under: List<&2,Fill>) -> List<&2,Fill>:
+  match node:
+    case C.Group{s,opt,children}: surface(O.layer(opt),s,x,y,w,h,under)
+    case _: under
+
 def paste(prev: Scene, piece: Piece, left: U32, top: U32, +height: U32, end: U32, margin: U32, paper: U32, +final: Bool) -> Scene:
   Scene{Pen{old,after,lines,links,n,marks,+fills},images} = prev
   Piece{X.Box{X.Item{+node,X.Edges{mt,mr,mb,ml,pt,pr,pb,+pl},base,cap,h,g,s,a,f,dx,dy},offset,w,first},
@@ -259,7 +314,8 @@ def paste(prev: Scene, piece: Piece, left: U32, top: U32, +height: U32, end: U32
   +l = (sx + pl : U32)
   +t = (sy + pt : U32)
   +width = (w + pl + pr : U32)
-  under = Bool.pick(List<&2,Fill>,U32.is_eq(bg,paper),fills,Fill{x,y,width,height,bg} <> fills)
+  solid = Bool.pick(List<&2,Fill>,U32.is_eq(bg,paper),fills,Fill{x,y,width,height,bg} <> fills)
+  under = backdrop(node,x,y,width,height,solid)
   boxes = targets(node,id,x,y,width,height,links_at(bs,l,t,final,links))
   p : Pen = Pen{end,margin,lines_at(ls,t,final,lines),boxes,id,marks_at(ms,l,t,final,marks),fills_at(fs,l,t,final,under)}
   Scene{p,images_at(slots,l,t,final,images)}

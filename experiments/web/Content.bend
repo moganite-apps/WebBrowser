@@ -1,4 +1,5 @@
 import Base
+import ./Background.bend as Bg
 import ./StylePool.bend as P
 import bend-kit-url@0.4.1.0/url.bend as U
 import ./Style.bend as S
@@ -161,9 +162,15 @@ def rich(css: String, parts: List<&2,String>, style: Maybe<&2,S.Style>, +styles:
     case x <> rest Some{s}: leaf(css,paragraph(240n,s,rest,fragment(String.split(x,Chr{31}),styles),[],styles))
     case _ _: Invalid{}
 
+def background(opts: String, +url: String, +x: U32, +y: U32, +w: U32, +h: U32) -> Maybe<&2,X.Options>:
+  ok = safe(url) && Bg.valid_axis(x) && Bg.valid_axis(y) && Bg.valid_size(w) && Bg.valid_size(h)
+  Bool.pick(Maybe<&2,X.Options>,ok,X.with_image(X.parse(opts),Bg.Layer{url,x,y,w,h}),None{})
+
 def record(kind: String, css: String, rest: List<&2,String>, style: Maybe<&2,S.Style>, styles: List<&2,S.Style>) -> Token:
   match kind rest:
     case "F" opts <> Nil{}: start(style,X.parse(opts))
+    case "F" opt <> url <> x <> y <> w <> h <> Nil{}:
+      start(style,background(opt,url,S.number(x),S.number(y),S.number(w),S.number(h)))
     case "J" parts: rich(css,parts,style,styles)
     case k xs: leaf(css,entry(style,k <> xs))
 

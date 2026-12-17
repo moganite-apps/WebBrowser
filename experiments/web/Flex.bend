@@ -51,7 +51,7 @@ def row(+axis: U32) -> Bool:
 
 def context(style: S.Style, opt: X.Options, +width: U32, height: U32, +vh: U32) -> Track:
   S.Style{fg,bg,+z,line,bold,a,u,hide,t,r,b,l,i,j,k,o,w,m} = style
-  X.Options{+axis,wrap,justify,align,rows,cols,g,s,base,self,h,box,x,y,kind} = opt
+  X.Options{+axis,wrap,justify,align,rows,cols,g,s,base,self,h,box,x,y,kind,layer} = opt
   +plain = U32.is_zero(axis)
   Track{axis,wrap,Bool.pick(U32,plain,0,justify),Bool.pick(U32,plain,0,align),
     Bool.pick(U32,plain,0,U32.min(2048,V.pixels(rows,z,width,vh))),U32.min(2048,V.pixels(cols,z,width,vh)),width,height,bg}
@@ -134,7 +134,7 @@ def natural(n: Nat, xs: List<&2,C.Block>, +fs: F.Fonts, +w: U32, +vh: U32, +hori
       Bool.pick(U32,horizontal,(v + more : U32),U32.max(v,more))
     case 1n++k C.Group{s,opt,items} <> rest:
       S.Style{fg,bg,+z,line,bold,a,u,hide,t,r,b,l,i,j,m,o,css,limit} = s
-      X.Options{d,wr,ju,al,rg,cg,g,sh,bs,sa,h,box,x,y,kind} = opt
+      X.Options{d,wr,ju,al,rg,cg,g,sh,bs,sa,h,box,x,y,kind,layer} = opt
       content = natural(k,items,fs,w,vh,row(d))
       +v = (size(css,z,w,vh,content,0) + V.pixels(j,z,w,vh) + V.pixels(o,z,w,vh) : U32)
       +more = natural(k,rest,fs,w,vh,horizontal)
@@ -143,7 +143,7 @@ def natural(n: Nat, xs: List<&2,C.Block>, +fs: F.Fonts, +w: U32, +vh: U32, +hori
 def wanted(need: Bool, node: C.Block, fs: F.Fonts, +w: U32, h: U32) -> U32:
   match need node:
     case False{} _: w
-    case True{} C.Group{s,X.Options{d,wr,j,a,r,c,g,sh,bs,sa,ht,b,x,y,kind},items}:
+    case True{} C.Group{s,X.Options{d,wr,j,a,r,c,g,sh,bs,sa,ht,b,x,y,kind,layer},items}:
       U32.min(w,natural(256n,items,fs,w,h,row(d)))
     case True{} v: U32.min(w,natural(256n,[v],fs,w,h,False{}))
 
@@ -152,7 +152,7 @@ def edge(code: U32, em: U32, w: U32, h: U32) -> U32:
 
 def measure(+node: C.Block, style: S.Style, opt: X.Options, t: Track, fs: F.Fonts, +vh: U32) -> Item:
   S.Style{fg,bg,+z,line,bold,a,u,hide,mt,+mr,mb,+ml,pt,pr,pb,pl,+css,limit} = style
-  X.Options{d,wr,j,ca,r,c,g,sh,+basis,+self,ht,+border,x,y,kind} = opt
+  X.Options{d,wr,j,ca,r,c,g,sh,+basis,+self,ht,+border,x,y,kind,layer} = opt
   Track{+dir,wrap,jus,al,rg,cg,+w,h,paper} = t
   +side = row(dir)
   +align = Bool.pick(U32,U32.is_eq(self,4),al,self)

@@ -1,6 +1,7 @@
 # Keep the native controls separate from document layout. Only visible glyph
 # runs from the same page at the same width and scale may be reused.
 import Base
+import ./Underlay.bend as Under
 import ./Regions.bend as Regions
 import ./Gallery.bend as G
 import ./Blit.bend as Blit
@@ -306,6 +307,11 @@ def overlay(s: B.State, img: Image, +u: U32, +w: U32, +h: U32) -> Image:
   B.State{B.Page{m,i,l,r,p},mode,c} = s
   Photos.overlay(i,img,C.offset(m),P.height(h,u),u,6n+R.depth(w,h),w,h,Bool.not(String.is_empty(message(mode))))
 
+def composite(+s: B.State, img: Image, +u: U32, +w: U32, +h: U32, runs: List<&2,R.Run>) -> Image:
+  B.State{B.Page{m,paper,l,r,p},mode,c} = s
+  top = (Bool.pick(U32,String.is_empty(message(mode)),L.bar(),98) * u : U32)
+  overlay(s,Under.paint(paper,m,runs,img,u,w,h,top,h),u,w,h)
+
 def indexed(s: B.State, +u: U32, w: U32, +h: U32, runs: List<&2,R.Run>) -> Regions.Index:
   B.State{B.Page{+m,i,L.Layout{F.Page{x,len,lines},links,n},cache,pending},mode,cmd} = s
   +top = C.offset(m)
@@ -325,7 +331,7 @@ def page_image(fast: Bool, +s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32,
 def document(+s: B.State, fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
   +runs = prepare(s,u,h,old)
   img = page_image(after && U32.is_eq(u,2),s,fs,u,w,h,runs)
-  Frame{overlay(s,img,u,w,h),runs}
+  Frame{composite(s,img,u,w,h,runs),runs}
 
 def draw(+s: B.State, +fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, old: List<&2,R.Run>) -> Frame:
   match s:
@@ -374,7 +380,7 @@ def repaint(strip: Image, +s: B.State, +u: U32, +w: U32, +h: U32, +depth: Nat, p
   +runs = prepare(s,u,h,prev)
   img = body_image(u,s,w,h,depth,runs)
   +k : Nat = 6n+depth
-  Frame{seam(k,Blit.quadrants(strip),Blit.quadrants(overlay(s,img,u,w,h)),(L.bar() * u : U32),U32.shln(1,k)),runs}
+  Frame{seam(k,Blit.quadrants(strip),Blit.quadrants(composite(s,img,u,w,h,runs)),(L.bar() * u : U32),U32.shln(1,k)),runs}
 
 def redraw(keep: Bool, old: Image, +s: B.State, fs: F.Fonts, +u: U32, +w: U32, +h: U32, after: Bool, prev: List<&2,R.Run>) -> Frame:
   match keep:

@@ -2,6 +2,8 @@
 
 [Stage 3](../../vision.txt) now paints the logo on the [IANA home page](https://www.iana.org/). The saved sheet selects a 128 × 50 mark at widths up to and including 1,000 CSS px and a 450 × 175 version above that. Neither the site nor either filename is special to the renderer.
 
+For text, links, positioning and clipping in 0.18.0, see [backgrounds behind content](UNDERLAY.md).
+
 ## What ships in 0.17.0
 
 - [Background](Background.bend) accepts one [CSS image](https://www.w3.org/TR/css-backgrounds-3/#background-image) specified by `url(...)`, with optional quotes, and a reset via `none`. The single-value `background` shorthand also resets the image when it sets a supported color. Preserve URL case. Resolve relative paths against the final external stylesheet URL or the document base for embedded and inline styles. Only same-origin pictures are eligible.

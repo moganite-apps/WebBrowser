@@ -41,7 +41,7 @@ def count(xs: List<&2,C.Block>, n: U32) -> U32:
 
 def height(style: S.Style, opts: O.Options, w: U32, vh: U32) -> U32:
   S.Style{f,bg,z,l,b,a,u,i,j,k,o,p,q,r,s,t,v,m} = style
-  O.Options{d,wr,ju,al,rg,cg,g,sh,bs,sa,h,box,x,y,kind} = opts
+  O.Options{d,wr,ju,al,rg,cg,g,sh,bs,sa,h,box,x,y,kind,layer} = opts
   X.size(h,z,w,vh,0,0)
 
 def measure(xs: List<&2,C.Block>, +track: X.Track, +fs: F.Fonts, +vh: U32) -> List<&2,Row>:

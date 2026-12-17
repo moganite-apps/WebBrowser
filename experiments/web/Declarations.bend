@@ -233,16 +233,66 @@ def image(src: Maybe<&2,String>, i: Bool) -> List<&2,Prop>:
     case Some{path}: [Backdrop{path,i}]
     case _: []
 
+def components(pair: U32 & U32, a: String, b: String, +i: Bool) -> List<&2,Prop>:
+  (x,y) = pair
+  +a0 = x
+  +b0 = y
+  ok = Bool.not(U32.is_eq(a0,V.invalid()) || U32.is_eq(b0,V.invalid()))
+  Bool.pick(List<&2,Prop>,ok,[Prop{a,a0,i},Prop{b,b0,i}],[])
+
+def position(xs: List<&2,String>, i: Bool) -> List<&2,Prop>:
+  components(Bg.position(xs),"background-position-x","background-position-y",i)
+
+def dimensions(xs: List<&2,String>, i: Bool) -> List<&2,Prop>:
+  components(Bg.dimensions(xs),"background-width","background-height",i)
+
+def reset_image(src: String, color: U32, +i: Bool) -> List<&2,Prop>:
+  [Backdrop{src,i},Prop{"background-color",color,i},Prop{"background-position-x",0,i},
+    Prop{"background-position-y",0,i},Prop{"background-width",6000000,i},Prop{"background-height",6000000,i}]
+
+# A single URL, optional no-repeat and a position, optionally followed by
+# a slash and the two dimensions. Never apply a partial multi-layer value.
+def repeat_token(s: String) -> Bool:
+  Bool.not(String.eq(String.to_lower(s),"no-repeat"))
+
+def shorthand_parts(src: String, +p: List<&2,String>, size: List<&2,String>, +i: Bool) -> List<&2,Prop>:
+  +a = position(Bool.pick(List<&2,String>,List.is_empty(&2,String,p),["left","top"],p),i)
+  +b = dimensions(size,i)
+  ok = Bool.not(List.is_empty(&2,Prop,a) || List.is_empty(&2,Prop,b))
+  rest = List.append(&2,Prop,a,b)
+  Bool.pick(List<&2,Prop>,ok,Backdrop{src,i} <> Prop{"background-color",V.clear(),i} <> rest,[])
+
+def mixed(src: String, xs: List<&2,String>, i: Bool) -> List<&2,Prop>:
+  match xs:
+    case p <> Nil{}: shorthand_parts(src,words(p),["auto"],i)
+    case p <> v <> Nil{}: shorthand_parts(src,words(p),words(v),i)
+    case _: []
+
+def shorthand_url(src: Maybe<&2,String>, xs: List<&2,String>, +i: Bool) -> List<&2,Prop>:
+  match src:
+    case Some{SCon{c,t}}:
+      parts = List.filter(~String,~repeat_token,xs)
+      mixed(SCon{c,t},String.split(String.to_lower(String.join(parts," ")),'/'),i)
+    case _: []
+
+def simple(xs: List<&2,String>, +i: Bool) -> List<&2,Prop>:
+  match xs:
+    case src <> rest:
+      shorthand_url(Bg.read(src),rest,i)
+    case _: []
+
 def shorthand_image(src: Maybe<&2,String>, +s: String, +i: Bool) -> List<&2,Prop>:
   match src:
-    case Some{path}: [Backdrop{path,i},Prop{"background-color",V.clear(),i}]
+    case Some{path}: reset_image(path,V.clear(),i)
     case None{}:
-      +ps = prop("background-color",String.to_lower(s),i)
-      Bool.pick(List<&2,Prop>,List.is_empty(&2,Prop,ps),[],Backdrop{"",i} <> ps)
+      +rgb = V.color(String.to_lower(s))
+      Bool.pick(List<&2,Prop>,U32.is_eq(rgb,V.invalid()),simple(words(s),i),reset_image("",rgb,i))
 
 def property(key: String, +s: String, i: Bool) -> List<&2,Prop>:
   match key:
     case "background-image": image(Bg.read(s),i)
+    case "background-position": position(words(String.to_lower(s)),i)
+    case "background-size": dimensions(words(String.to_lower(s)),i)
     case "background": shorthand_image(Bg.read(s),s,i)
     case k: paint(k,String.to_lower(s),i)
 
@@ -318,7 +368,9 @@ def definitions(xs: List<&2,Prop>, high: List<&2,X.Binding>, normal: List<&2,X.B
 # the normal default of each longhand instead of retrying the cascade.
 def defaults(k: String, original: String, +i: Bool) -> List<&2,Prop>:
   match k:
-    case "background": [Backdrop{"",i},Prop{"background-color",V.invalid(),i}]
+    case "background": reset_image("",V.invalid(),i)
+    case "background-position": position(["left","top"],i)
+    case "background-size": dimensions(["auto"],i)
     case "background-image": [Backdrop{"",i}]
     case "margin": [Prop{"margin-top",V.invalid(),i},Prop{"margin-right",V.invalid(),i},
       Prop{"margin-bottom",V.invalid(),i},Prop{"margin-left",V.invalid(),i}]
