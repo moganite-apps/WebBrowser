@@ -1,4 +1,5 @@
 import Base
+import ./Background.bend as Bg
 import ./Calc.bend as Math
 import ./Variables.bend as X
 import ./GridTemplate.bend as G
@@ -11,6 +12,7 @@ type Prop is Data:
   Columns{template: G.Template, important: Bool}
   Define{binding: X.Binding, important: Bool}
   Use{key: String, expr: X.Expr, important: Bool}
+  Backdrop{src: String, important: Bool}
   Formula{key: String, text: String, important: Bool}
 
 def token(s: String) -> Bool:
@@ -221,8 +223,28 @@ def dispatch(key: String, original: String, s: String, i: Bool) -> List<&2,Prop>
     case "font": shorthand(words(s),i)
     case _: prop(original,s,i)
 
-def property(+key: String, s: String, i: Bool) -> List<&2,Prop>:
+# Color-only background shorthands reset an earlier image. An explicit
+# background-color longhand leaves it intact.
+def paint(+key: String, s: String, i: Bool) -> List<&2,Prop>:
   dispatch(key,key,s,i)
+
+def image(src: Maybe<&2,String>, i: Bool) -> List<&2,Prop>:
+  match src:
+    case Some{path}: [Backdrop{path,i}]
+    case _: []
+
+def shorthand_image(src: Maybe<&2,String>, +s: String, +i: Bool) -> List<&2,Prop>:
+  match src:
+    case Some{path}: [Backdrop{path,i},Prop{"background-color",V.clear(),i}]
+    case None{}:
+      +ps = prop("background-color",String.to_lower(s),i)
+      Bool.pick(List<&2,Prop>,List.is_empty(&2,Prop,ps),[],Backdrop{"",i} <> ps)
+
+def property(key: String, +s: String, i: Bool) -> List<&2,Prop>:
+  match key:
+    case "background-image": image(Bg.read(s),i)
+    case "background": shorthand_image(Bg.read(s),s,i)
+    case k: paint(k,String.to_lower(s),i)
 
 # Evaluate constants once per rule. Only formulas with references need
 # the matched element's environment. Preserve case in custom names.
@@ -239,7 +261,7 @@ def formula(dynamic_value: Bool, +k: String, s: String, i: Bool) -> List<&2,Prop
 def literal(math: Bool, k: String, +s: String, i: Bool) -> List<&2,Prop>:
   match math:
     case True{}: formula(String.contains(String.to_lower(s),"var("),k,s,i)
-    case False{}: property(k,String.to_lower(s),i)
+    case False{}: property(k,s,i)
 
 def declaration(defines: Bool, uses: Bool, k: String, +s: String, i: Bool) -> List<&2,Prop>:
   match defines uses:
@@ -260,6 +282,7 @@ def flags(k: String, xs: List<&2,String>) -> List<&2,Prop>:
 def pair(xs: List<&2,String>) -> List<&2,Prop>:
   match xs:
     case k <> v <> Nil{}: flags(String.trim(k),String.split(v,'!'))
+    case k <> v <> a <> rest: flags(String.trim(k),String.split(String.join(v <> a <> rest,":"),'!'))
     case _: []
 
 def properties(xs: List<&2,String>, out: List<&2,Prop>) -> List<&2,Prop>:
@@ -295,7 +318,8 @@ def definitions(xs: List<&2,Prop>, high: List<&2,X.Binding>, normal: List<&2,X.B
 # the normal default of each longhand instead of retrying the cascade.
 def defaults(k: String, original: String, +i: Bool) -> List<&2,Prop>:
   match k:
-    case "background": [Prop{"background-color",V.invalid(),i}]
+    case "background": [Backdrop{"",i},Prop{"background-color",V.invalid(),i}]
+    case "background-image": [Backdrop{"",i}]
     case "margin": [Prop{"margin-top",V.invalid(),i},Prop{"margin-right",V.invalid(),i},
       Prop{"margin-bottom",V.invalid(),i},Prop{"margin-left",V.invalid(),i}]
     case "padding": [Prop{"padding-top",V.invalid(),i},Prop{"padding-right",V.invalid(),i},
@@ -317,7 +341,7 @@ def checked(xs: List<&2,Prop>, k: String, i: Bool) -> List<&2,Prop>:
 def substituted(math: Bool, +k: String, v: String, i: Bool) -> List<&2,Prop>:
   match math:
     case True{}: calculated(Math.read(v,k,[]),k,i)
-    case False{}: property(k,String.to_lower(v),i)
+    case False{}: property(k,v,i)
 
 def typed(s: Maybe<&2,String>, +k: String, +i: Bool) -> List<&2,Prop>:
   match s:

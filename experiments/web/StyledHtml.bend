@@ -1,5 +1,6 @@
 # Compute the cascade while the DOM still has selectors and ancestry.
 import Base
+import ./Background.bend as Bg
 import ./Variables.bend as Vars
 import ./StylePool.bend as P
 import ./Widths.bend as W
@@ -18,7 +19,7 @@ import element-html@0.1.0.2/dom.bend as Dom
 import bend-kit-url@0.4.1.0/url.bend as U
 
 type Context is Data:
-  Context{style: S.Style, path: List<&2,C.Node>, prefix: String, box: String, options: String, depth: U32, separate: Bool, cell_padding: U32, env: List<&2,Vars.Binding>}
+  Context{style: S.Style, path: List<&2,C.Node>, prefix: String, box: String, options: String, depth: U32, separate: Bool, cell_padding: U32, env: List<&2,Vars.Binding>, backdrop: Bg.Box}
 
 def has_href(attrs: List<&2,Dom.Attr>) -> Bool:
   match attrs:
@@ -59,8 +60,22 @@ def box_key(group: Bool, pool: P.Pool, s: S.Style) -> P.Code:
     case True{}: P.intern(pool,s)
     case False{}: P.Code{"",pool}
 
+# Background images do not inherit. Match priority before checking the
+# winning URL, so a blocked or reset image cannot expose an earlier one.
+def backdrop(xs: List<&2,D.Prop>, best: Maybe<&2,String>) -> String:
+  match xs best:
+    case Nil{} choice: Maybe.default(&2,String,choice,"")
+    case D.Backdrop{v,True{}} <> rest _: v
+    case D.Backdrop{v,False{}} <> rest None{}: backdrop(rest,Some{v})
+    case p <> rest choice: backdrop(rest,choice)
+
+def decoration(src: String, +props: List<&2,D.Prop>) -> Bg.Box:
+  match src:
+    case SNil{}: Bg.Empty{}
+    case url: Bg.box(url,C.get(props,"width",0),C.get(props,"height",0))
+
 def context(+tag: String, +a: List<&2,Dom.Attr>, parent: Context, rules: List<&2,C.Rule>, pool: P.Pool) -> Bound:
-  Context{+old,+path,prev,bk,opts,+depth,sep,parent_pad,inherited} = parent
+  Context{+old,+path,prev,bk,opts,+depth,sep,parent_pad,inherited,old_bg} = parent
   +here : List<&2,C.Node> = C.Node{tag,H.attr(a,"id"),D.words(C.scan(H.attr(a,"class"),False{},"")),hyperlink(tag,a)} <> List.take(&2,C.Node,path,15n)
   local = D.parse(C.scan(String.take(H.attr(a,"style"),4096n),False{},""))
   +pad = Table.padding(tag,a,parent_pad)
@@ -82,33 +97,57 @@ def context(+tag: String, +a: List<&2,Dom.Attr>, parent: Context, rules: List<&2
   +box_pair = box_key(group,updated,style)
   box = P.key(box_pair)
   after = P.updated(box_pair)
-  Bound{Context{style,here,prefix,box,table ++ Flex.prepare(group,props,mode,rel),(depth + 1 : U32),separate,pad,env},after}
+  decor = decoration(backdrop(props,None{}),props)
+  Bound{Context{style,here,prefix,box,table ++ Flex.prepare(group,props,mode,rel),(depth + 1 : U32),separate,pad,env,decor},after}
 
 def box(c: Context) -> String:
-  Context{s,p,k,z,o,d,b,pad,env} = c
+  Context{s,p,k,z,o,d,b,pad,env,decor} = c
   z
 
 def look(c: Context) -> S.Style:
-  Context{s,p,k,z,o,d,b,pad,env} = c
+  Context{s,p,k,z,o,d,b,pad,env,decor} = c
   s
 
 def key(c: Context) -> String:
-  Context{s,p,k,z,o,d,b,pad,env} = c
+  Context{s,p,k,z,o,d,b,pad,env,decor} = c
   k
 
 def options(c: Context) -> String:
-  Context{s,p,k,z,o,d,b,pad,env} = c
+  Context{s,p,k,z,o,d,b,pad,env,decor} = c
   o
 
 type Frame is Data:
-  Frame{nodes: List<&2,Dom.Node>, parent: Context, back: Maybe<&2,I.Owner>, close: Bool, link: I.Link}
+  Frame{nodes: List<&2,Dom.Node>, parent: Context, back: Maybe<&2,I.Owner>, close: Bool, link: I.Link, start: U32}
 
 type Walk is Data:
   Walk{stack: List<&2,Frame>, rows: I.Rows}
 
 def block(c: Context) -> Bool:
-  Context{s,p,k,z,o,d,b,pad,env} = c
+  Context{s,p,k,z,o,d,b,pad,env,decor} = c
   b
+
+# This first layer targets sized boxes with no foreground. Wait until
+# children are resolved so display:none text does not suppress the image,
+# and a later image can never cover visible text or links.
+def place(src: String, w: U32, h: U32, css: String, link: I.Link, +r: I.Rows) -> I.Rows:
+  match src:
+    case SNil{}: r
+    case url:
+      I.Link{to,id} = link
+      I.Rows{o,rev,g,xs,n,groups} = r
+      parts : List<&2,String> = ["K",url,to,U32.show(w),U32.show(h)]
+      I.Rows{o,I.Part{css,parts,id,g} <> rev,False{},xs,(n + 1 : U32),groups}
+
+def background(box: Bg.Box, empty: Bool, site: Pic.Site, css: String, link: I.Link, r: I.Rows) -> I.Rows:
+  match box empty:
+    case Bg.Box{url,w,h} True{}:
+      Pic.Site{origin,base} = site
+      place(Pic.candidate(origin,A.resolve(base,url)),w,h,css,link,r)
+    case _ _: r
+
+def finish_box(c: Context, start: U32, site: Pic.Site, link: I.Link, +r: I.Rows) -> I.Rows:
+  Context{s,p,k,z,o,d,b,pad,env,decor} = c
+  background(decor,U32.is_eq(start,I.count(r)) && Bool.not(I.full(r)),site,k,link,r)
 
 def restore(back: Maybe<&2,I.Owner>, close: Bool, r: I.Rows) -> I.Rows:
   match back close:
@@ -134,12 +173,12 @@ def destination(tag: String, a: List<&2,Dom.Attr>, site: Pic.Site, prior: I.Link
     case _: prior
 
 def visit(tag: String, +attrs: List<&2,Dom.Attr>, xs: List<&2,Dom.Node>, stack: List<&2,Frame>,
-  r: I.Rows, +child: Context, site: Pic.Site, to: I.Link, back: Maybe<&2,I.Owner>, close: Bool) -> Walk:
+  +r: I.Rows, +child: Context, site: Pic.Site, to: I.Link, back: Maybe<&2,I.Owner>, close: Bool) -> Walk:
   match tag:
     case "img":
       rows = I.picture(Pic.source(site,attrs),r,key(child),to,attrs)
       Walk{stack,restore(back,close,rows)}
-    case _: Walk{Frame{xs,child,back,close,to} <> stack,r}
+    case _: Walk{Frame{xs,child,back,close,to,I.count(r)} <> stack,r}
 
 def visible(tag: String, +attrs: List<&2,Dom.Attr>, xs: List<&2,Dom.Node>, stack: List<&2,Frame>,
   +r: I.Rows, +child: Context, +site: Pic.Site, link: I.Link) -> Walk:
@@ -162,7 +201,7 @@ def element(hidden: Bool, tag: String, attrs: List<&2,Dom.Attr>, xs: List<&2,Dom
 def unwind(xs: List<&2,Frame>, rows: I.Rows) -> I.Rows:
   match xs:
     case Nil{}: rows
-    case Frame{nodes,p,back,close,link} <> rest: unwind(rest,restore(back,close,rows))
+    case Frame{nodes,p,back,close,link,start} <> rest: unwind(rest,restore(back,close,rows))
 
 def limit(stack: List<&2,Frame>, r: I.Rows, +body: String) -> I.Rows:
   rows = I.flush(unwind(stack,r),I.Owner{body,True{}})
@@ -184,25 +223,26 @@ def walk(fuel: Nat, todo: Walk, +rules: List<&2,C.Rule>, +base: Pic.Site, +body:
   match fuel todo:
     case 0n Walk{xs,r}: Batch{finish(limit(xs,r,body)),pool}
     case _ Walk{Nil{},r}: Batch{finish(r),pool}
-    case 1n+n Walk{Frame{Nil{},p,back,close,to} <> rest,r}:
-      walk(n,Walk{rest,restore(back,close,r)},rules,base,body,pool)
-    case 1n+n Walk{Frame{Dom.TextNode{s,id} <> tail,+p,back,close,+to} <> rest,+r}:
-      +stack : List<&2,Frame> = Frame{tail,p,back,close,to} <> rest
+    case 1n+n Walk{Frame{Nil{},p,back,close,to,start} <> rest,r}:
+      painted = finish_box(p,start,base,to,r)
+      walk(n,Walk{rest,restore(back,close,painted)},rules,base,body,pool)
+    case 1n+n Walk{Frame{Dom.TextNode{s,id} <> tail,+p,back,close,+to,start} <> rest,+r}:
+      +stack : List<&2,Frame> = Frame{tail,p,back,close,to,start} <> rest
       next : Walk = Walk{stack,I.text(r,key(p),to,s)}
       walk(n,bounded(I.full(r),stack,r,body,next),rules,base,body,pool)
-    case 1n+n Walk{Frame{Dom.Element{+tag,+attrs,xs} <> tail,+p,back,close,+to} <> rest,+r}:
+    case 1n+n Walk{Frame{Dom.Element{+tag,+attrs,xs} <> tail,+p,back,close,+to,start} <> rest,+r}:
       +child_pair = context(tag,attrs,p,rules,pool)
       +child = bound_value(child_pair)
       updated = next_pool(child_pair)
       +hide = String.eq(tag,"#comment") || H.hidden(attrs) || H.skip(tag) || S.hidden(look(child))
-      +stack : List<&2,Frame> = Frame{tail,p,back,close,to} <> rest
+      +stack : List<&2,Frame> = Frame{tail,p,back,close,to,start} <> rest
       next = element(hide,tag,attrs,xs,stack,r,child,base,to)
       # A hidden element has no row. Its display:none style must not be
       # exported as a drawable entry or consume a slot.
       walk(n,bounded(I.full(r),stack,r,body,next),rules,base,body,Bool.pick(P.Pool,hide,pool,updated))
 
 def records(+doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>, pool: P.Pool) -> Batch:
-  root : Context = Context{S.initial(),[],"","","",0,False{},1,[]}
+  root : Context = Context{S.initial(),[],"","","",0,False{},1,[],Bg.Empty{}}
   +html = bound_value(context("html",Dom.attrs_of(doc),root,rules,P.Off{}))
   +node = Parse.body(doc)
   +body = bound_value(context("body",Dom.attrs_of(node),html,rules,P.Off{}))
@@ -210,8 +250,8 @@ def records(+doc: Dom.Node, base: Pic.Site, +rules: List<&2,C.Rule>, pool: P.Poo
   +wrap = Bool.not(String.is_empty(options(body)))
   +own : I.Owner = I.Owner{start,True{}}
   +rows : I.Rows = I.Rows{own,[],False{},[],0,0}
-  first = Bool.pick(I.Rows,wrap,I.start(rows,start,options(body)),rows)
-  stack : List<&2,Frame> = [Frame{Dom.children_of(node),body,Some{own},wrap,I.Link{"",0}}]
+  +first = Bool.pick(I.Rows,wrap,I.start(rows,start,options(body)),rows)
+  stack : List<&2,Frame> = [Frame{Dom.children_of(node),body,Some{own},wrap,I.Link{"",0},I.count(first)}]
   +out_pair = walk(65536n,Walk{stack,first},rules,base,start,pool)
   +out = lines(out_pair)
   updated = shared(out_pair)

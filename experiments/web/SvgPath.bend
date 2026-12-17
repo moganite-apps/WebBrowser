@@ -102,52 +102,62 @@ def point(o: Point, dx: F32, dy: F32) -> Point:
   Pt{(x + dx : F32),(y + dy : F32)}
 
 type Pen is Data:
-  Pen{first: Point, current: Point, edges: List<&2,Edge>}
+  Pen{first: Point, current: Point, reflected: Point, edges: List<&2,Edge>}
 
 type Step is Data:
   Step{pen: Pen, next: Char, tail: List<&2,Token>}
   Stop{}
 
-def command(cmd: Char, op: Char, xs: List<&2,Token>, +a: Point, +b: Point, +o: Point, es: List<&2,Edge>, rel: Bool) -> Step:
+# A smooth cubic reflects the preceding cubic's second control point.
+# Other commands reset that control to the new current point.
+def cubic(first: Point, +from: Point, one: Point, two: Point, +end: Point,
+  es: List<&2,Edge>, op: Char, rest: List<&2,Token>) -> Step:
+  Pt{+u,+v} = two
+  Pt{+x,+y} = end
+  reflected : Point = Pt{(x + x - u : F32),(y + y - v : F32)}
+  Step{Pen{first,end,reflected,curve(4n,from,one,Pt{u,v},end,es)},op,rest}
+
+def command(cmd: Char, op: Char, xs: List<&2,Token>, +a: Point, +b: Point, reflected: Point, +o: Point, es: List<&2,Edge>, rel: Bool) -> Step:
   match cmd xs:
-    case 'z' rest: Step{Pen{a,a,line(b,a,es)},' ',rest}
+    case 'z' rest: Step{Pen{a,a,a,line(b,a,es)},' ',rest}
     case 'm' Num{dx} <> Num{dy} <> rest:
       +p = point(o,dx,dy)
-      Step{Pen{p,p,line(b,a,es)},Bool.pick(Char,rel,'l','L'),rest}
+      Step{Pen{p,p,p,line(b,a,es)},Bool.pick(Char,rel,'l','L'),rest}
     case 'l' Num{dx} <> Num{dy} <> rest:
       +p = point(o,dx,dy)
-      Step{Pen{a,p,line(b,p,es)},op,rest}
+      Step{Pen{a,p,p,line(b,p,es)},op,rest}
     case 'h' Num{dx} <> rest:
       Pt{x,y} = b
       Pt{ox,oy} = o
       +p : Point = Pt{(ox + dx : F32),y}
-      Step{Pen{a,p,line(b,p,es)},op,rest}
+      Step{Pen{a,p,p,line(b,p,es)},op,rest}
     case 'v' Num{dy} <> rest:
       Pt{x,y} = b
       Pt{ox,oy} = o
       +p : Point = Pt{x,(oy + dy : F32)}
-      Step{Pen{a,p,line(b,p,es)},op,rest}
+      Step{Pen{a,p,p,line(b,p,es)},op,rest}
     case 'c' Num{i} <> Num{j} <> Num{k} <> Num{l} <> Num{dx} <> Num{dy} <> rest:
-      +p = point(o,dx,dy)
-      Step{Pen{a,p,curve(4n,b,point(o,i,j),point(o,k,l),p,es)},op,rest}
+      cubic(a,b,point(o,i,j),point(o,k,l),point(o,dx,dy),es,op,rest)
+    case 's' Num{k} <> Num{l} <> Num{dx} <> Num{dy} <> rest:
+      cubic(a,b,reflected,point(o,k,l),point(o,dx,dy),es,op,rest)
     case _ _: Stop{}
 
 def draw(+op: Char, xs: List<&2,Token>, +pen: Pen) -> Step:
-  Pen{a,+b,es} = pen
+  Pen{a,+b,reflected,es} = pen
   +cmd = Char.to_lower(op)
   +rel = Char.is_eq(op,cmd)
   +o : Point = Bool.pick(Point,rel,b,Pt{0.0,0.0})
-  command(cmd,op,xs,a,b,o,es,rel)
+  command(cmd,op,xs,a,b,reflected,o,es,rel)
 
 def walk(n: Nat, st: Step) -> Maybe<&2,List<&2,Edge>>:
   match n st:
-    case _ Step{Pen{a,b,es},op,Nil{}}: Some{line(b,a,es)}
+    case _ Step{Pen{a,b,reflected,es},op,Nil{}}: Some{line(b,a,es)}
     case 1n+k Step{pen,prev,Op{op} <> rest}: walk(k,draw(op,rest,pen))
     case 1n+k Step{pen,prev,Num{x} <> rest}: walk(k,draw(prev,Num{x} <> rest,pen))
     case _ _: None{}
 
 def path(xs: List<&2,Token>) -> Maybe<&2,List<&2,Edge>>:
   match xs:
-    case Op{'M'} <> rest: walk(96n,draw('M',rest,Pen{Pt{0.0,0.0},Pt{0.0,0.0},[]}))
-    case Op{'m'} <> rest: walk(96n,draw('m',rest,Pen{Pt{0.0,0.0},Pt{0.0,0.0},[]}))
+    case Op{'M'} <> rest: walk(96n,draw('M',rest,Pen{Pt{0.0,0.0},Pt{0.0,0.0},Pt{0.0,0.0},[]}))
+    case Op{'m'} <> rest: walk(96n,draw('m',rest,Pen{Pt{0.0,0.0},Pt{0.0,0.0},Pt{0.0,0.0},[]}))
     case _: None{}

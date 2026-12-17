@@ -1,4 +1,6 @@
 import Base
+import ./Background.bend as Bg
+import bend-kit-url@0.4.1.0/url.bend as U
 import ./Values.bend as V
 import ./Media.bend as M
 import ./GridTemplate.bend as G
@@ -158,16 +160,30 @@ def restrict(xs: List<&2,Rule>, +ranges: List<&2,M.Range>) -> List<&2,Rule>:
 type Scope is Data:
   Scope{active: List<&2,M.Range>, stack: List<&2,List<&2,M.Range>>, out: List<&2,Rule>}
 
-def enter(xs: List<&2,String>, s: Scope) -> Scope:
+# Linked styles often put image replacement rules well after the reset.
+# Beyond the full block budget, keep paint, visibility and flex direction rules together.
+def paint_rule(late: Bool, +body: String) -> Bool:
+  match late:
+    case False{}: True{}
+    case True{}:
+      +low = String.to_lower(body)
+      String.contains(low,"background") || String.contains(low,"display") || String.contains(low,"flex-direction")
+
+def selected(ok: Bool, name: String, body: String, w: List<&2,M.Range>) -> List<&2,Rule>:
+  match ok:
+    case False{}: []
+    case True{}: restrict(block([name,body],[]),w)
+
+def enter(xs: List<&2,String>, s: Scope, late: Bool) -> Scope:
   match xs s:
     case name <> body <> Nil{} Scope{Nil{},stack,out}: Scope{[],stack,out}
-    case name <> body <> Nil{} Scope{+w,stack,out}:
-      fresh = restrict(block([name,body],[]),w)
+    case name <> +body <> Nil{} Scope{+w,stack,out}:
+      fresh = selected(paint_rule(late,body),name,body,w)
       Scope{w,stack,List.append(&2,Rule,fresh,out)}
     case name <> b <> c <> rest Scope{+w,stack,out}:
       group = String.to_lower(String.trim(names_after(String.split(name,';'))))
       next = M.cross(w,M.header(group),[])
-      enter(b <> c <> rest,Scope{next,w <> stack,out})
+      enter(b <> c <> rest,Scope{next,w <> stack,out},late)
     case _ Scope{w,prev <> stack,out}: Scope{prev,stack,out}
     case _ current: current
 
@@ -175,21 +191,21 @@ def result(s: Scope) -> List<&2,Rule>:
   Scope{w,stack,out} = s
   out
 
-def close(rev: String, fields: List<&2,String>, s: Scope) -> Scope:
-  enter(List.reverse(&2,String,String.reverse(rev) <> fields),s)
+def close(rev: String, fields: List<&2,String>, s: Scope, late: Bool) -> Scope:
+  enter(List.reverse(&2,String,String.reverse(rev) <> fields),s,late)
 
 # Split the bounded source while stripping comments. Stop immediately at
 # the last usable block instead of normalizing the rest of a large sheet.
-def sheet(s: String, comment: Bool, +left: U32, rev: String, fields: List<&2,String>, scope: Scope) -> List<&2,Rule>:
+def sheet(+extra: U32, s: String, comment: Bool, +left: U32, rev: String, fields: List<&2,String>, scope: Scope) -> List<&2,Rule>:
   match s comment left:
-    case SNil{} _ _: result(close(rev,fields,scope))
-    case SCon{'/',SCon{'*',t}} False{} _: sheet(t,True{},left,rev,fields,scope)
-    case SCon{'*',SCon{'/',t}} True{} _: sheet(t,False{},left,rev,fields,scope)
-    case SCon{c,t} True{} _: sheet(t,True{},left,rev,fields,scope)
-    case SCon{'{',t} False{} _: sheet(t,False{},left,"",String.reverse(rev) <> fields,scope)
-    case SCon{'}',t} False{} 1: result(close(rev,fields,scope))
-    case SCon{'}',t} False{} n: sheet(t,False{},(n - 1 : U32),"",[],close(rev,fields,scope))
-    case SCon{c,t} False{} _: sheet(t,False{},left,SCon{space(c),rev},fields,scope)
+    case SNil{} _ _: result(close(rev,fields,scope,(left <= extra : U32)))
+    case SCon{'/',SCon{'*',t}} False{} _: sheet(extra,t,True{},left,rev,fields,scope)
+    case SCon{'*',SCon{'/',t}} True{} _: sheet(extra,t,False{},left,rev,fields,scope)
+    case SCon{c,t} True{} _: sheet(extra,t,True{},left,rev,fields,scope)
+    case SCon{'{',t} False{} _: sheet(extra,t,False{},left,"",String.reverse(rev) <> fields,scope)
+    case SCon{'}',t} False{} 1: result(close(rev,fields,scope,(left <= extra : U32)))
+    case SCon{'}',t} False{} +n: sheet(extra,t,False{},(n - 1 : U32),"",[],close(rev,fields,scope,(n <= extra : U32)))
+    case SCon{c,t} False{} _: sheet(extra,t,False{},left,SCon{space(c),rev},fields,scope)
 
 def active(xs: List<&2,Rule>, +w: U32) -> List<&2,Rule>:
   match xs:
@@ -204,7 +220,22 @@ def higher(a: Rule, b: Rule) -> Bool:
   (x >= y : U32)
 
 def unsorted(s: String) -> List<&2,Rule>:
-  List.take(&2,Rule,sheet(String.take(s,32768n),False{},128,"",[],Scope{[M.all()],[],[]}),192n)
+  List.take(&2,Rule,sheet(0,String.take(s,32768n),False{},128,"",[],Scope{[M.all()],[],[]}),192n)
+
+def bind(xs: List<&2,D.Prop>, +base: U.Abs) -> List<&2,D.Prop>:
+  match xs:
+    case Nil{}: []
+    case D.Backdrop{src,i} <> rest: D.Backdrop{Bg.absolute(base,src),i} <> bind(rest,base)
+    case p <> rest: p <> bind(rest,base)
+
+def paths(xs: List<&2,Rule>, +base: U.Abs) -> List<&2,Rule>:
+  match xs:
+    case Nil{}: []
+    case Rule{p,k,props,w} <> tail: Rule{p,k,bind(props,base),w} <> paths(tail,base)
+
+def linked(base: U.Abs, s: String) -> List<&2,Rule>:
+  rs = sheet(192,String.take(s,32768n),False{},320,"",[],Scope{[M.all()],[],[]})
+  paths(List.take(&2,Rule,rs,192n),base)
 
 def parse(s: String) -> List<&2,Rule>:
   List.sort(~Rule,~higher,active(unsorted(s),800))

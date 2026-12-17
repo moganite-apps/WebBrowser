@@ -24,7 +24,9 @@ def local(origin: String, url: String) -> Bool:
   allowed(A.address(origin),A.address(url))
 
 def valid(+w: U32, +h: U32) -> Bool:
-  ((w > 0) && (h > 0) && (w <= 384) && (h <= 256) : U32)
+  # A wide banner can use the same pixel budget as a 384 by 256 photo.
+  # Leave at least 16 px for grid alignment in the 512 px transfer tree.
+  ((w > 0) && (h > 0) && (w <= 496) && (h <= 256) && (w * h <= 98304) : U32)
 
 def depth(n: Nat, +target: U32, +s: U32, +d: Nat) -> Nat:
   match n:

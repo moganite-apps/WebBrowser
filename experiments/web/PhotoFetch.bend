@@ -50,7 +50,7 @@ def read(n: Nat, part: Chunk) -> IO(Maybe<&1,Bytes.Bytes>):
 
 def limit(mime: String) -> U32:
   match mime:
-    case "image/svg+xml": 16384
+    case "image/svg+xml": 24576
     case "image/png": 262144
     case "image/jpeg": 262144
     case _: 0

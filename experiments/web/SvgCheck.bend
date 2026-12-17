@@ -39,6 +39,24 @@ def repeat(n: Nat, +s: String) -> String:
     case 0n: s
     case 1n+k: repeat(k,s ++ s)
 
+def artwork() -> IO(Unit):
+  +styles : String = "<style>.skip{display:none;}.surface{fill:url(#sea);}</style>"
+  +ramp : String = "<linearGradient id='sea' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='4' y2='0' "
+    ++ "gradientTransform='matrix(-2 0 0 2 8 0)'><stop offset='0' style='stop-color:#ff0000'/>"
+    ++ "<stop offset='1' stop-color='#0000ff'/></linearGradient>"
+  +img = read(8,8,"<svg>" ++ styles ++ ramp ++ "<rect class='surface' width='8' height='8'/>"
+    ++ "<g class='skip'><rect fill='white' width='8' height='8'/></g></svg>")
+  +tail : String = "6 8 8 4 H0Z'/></svg>"
+  +prefix : String = "<svg><path d='M0 4C1 0 3 0 4 4"
+  do IO<Unit>:
+    check(U32.is_eq(pixel(img,8,0,3),1048815) && U32.is_eq(pixel(img,8,7,3),15663120),"mirrored local ramp and hidden layer")
+    check(String.eq(tile(8,8,prefix ++ "S" ++ tail),tile(8,8,prefix ++ "C5 8 " ++ tail))
+      && String.eq(tile(8,8,prefix ++ "s2 4 4 0 H0Z'/></svg>"),tile(8,8,prefix ++ "S" ++ tail)),"smooth controls")
+    check(rejected(styles ++ "<path class='surface' d='M0 0H5V5Z'/>") && rejected(styles ++ "<g class='skip'><script/></g>")
+      && rejected("<style>.s{fill:url(https://other.test/a)}</style><rect class='s' width='8' height='8'/>")
+      && rejected("<!DOCTYPE svg SYSTEM 'file'>"),"unresolved, external and active content")
+    IO.print("PASS local gradients, class fills, hidden groups and smooth cubics")
+
 def tests() -> IO(Unit):
   +xml = read(8,8,"<?xml version='1.0'?>\n<!-- badge --><svg viewBox = \"0 0 8 8\"><rect width='8' height='8' fill='blue'></rect></svg>")
   +logo = read(96,96,mark())
@@ -49,6 +67,7 @@ def tests() -> IO(Unit):
   +edge = read(8,8,"<svg><rect width='8' height='8' fill='white'/><polygon points='0,0 2.5,0 2.5,8 0,8'/></svg>")
   +curve = read(16,16,"<svg><path d='M2 14C2 -2 14 -2 14 14Z' fill='red'/></svg>")
   do IO<Unit>:
+    artwork()
     check(U32.is_eq(pixel(xml,8,3,3),255),"declaration, comment and quoted attributes")
     check(rejected("<path d=M0/>") && rejected("<g fill='red' fill='blue'/>") && rejected("<g a='b'/><rect"),"invalid XML")
     check(U32.is_eq(pixel(logo,128,48,48),16777215) && U32.is_eq(pixel(logo,128,10,10),32768),"viewBox, implicit lines and inherited fill")
@@ -63,8 +82,8 @@ def tests() -> IO(Unit):
     check(rejected("<g>") && rejected("<path d='M0 0X4 5'/>") && rejected("<path d='M0 0L1'/>")
       && rejected("<g transform='scale(2)'/>") && rejected("<path fill='url(#a)' d='M0 0L2 3'/>"),"unsupported geometry")
     check(String.is_empty(tile(8,8,"<svg viewBox='0 0 0 5'><rect width='8' height='8'/></svg>"))
-      && String.is_empty(tile(8,8,"<!DOCTYPE svg>" ++ mark())) && String.is_empty(tile(385,8,mark()))
-      && String.is_empty(tile(8,8,mark() ++ repeat(14n," "))),"document bounds")
+      && String.is_empty(tile(8,8,"<!DOCTYPE svg>" ++ mark())) && String.is_empty(tile(497,8,mark()))
+      && String.is_empty(tile(8,8,mark() ++ repeat(15n," "))),"document bounds")
     check(rejected(repeat(4n,"<circle r='3'/>")) && rejected(repeat(7n,"<g/>"))
       && rejected("<path d='M0 0" ++ repeat(7n,"h2") ++ "'/>"),"geometry budgets")
     IO.print("PASS SVG paths, shapes, viewBox, winding, antialiasing, layers, limits and unsupported content")

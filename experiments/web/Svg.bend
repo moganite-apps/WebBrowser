@@ -1,6 +1,7 @@
 # Static images only. Accept passive geometry with no DOM, URL resolution
 # or style fetches. Reject the entire result on unsupported elements.
 import Base
+import ./SvgPaint.bend as Ink
 import ./SvgTags.bend as K
 import element-html@0.1.0.2/dom.bend as D
 import ./Values.bend as V
@@ -73,6 +74,9 @@ def geometry(tag: String, +a: List<&2,D.Attr>) -> Maybe<&2,List<&2,P.Edge>>:
 
 def allowed(name: String, +tag: String, +v: String) -> Bool:
   match name:
+    case "xml:space": String.eq(v,"preserve")
+    case "style": String.eq(tag,"svg") && String.starts_with(v,"enable-background:new ")
+      && Nat.is_le(String.length(v),128n) && Bool.not(String.contains(V.inside(v),";"))
     case "xmlns": String.eq(v,"http://www.w3.org/2000/svg")
     case "preserveAspectRatio": String.eq(v,"xMidYMid") || String.eq(v,"xMidYMid meet")
     case "fill-rule": String.eq(v,"nonzero") || String.eq(v,"evenodd")
@@ -87,53 +91,66 @@ def attributes(xs: List<&2,D.Attr>, +tag: String) -> Bool:
     case Nil{}: True{}
     case D.Attr{name,v} <> rest: allowed(name,tag,v) && attributes(rest,tag)
 
-def ink(s: String, inherited: U32) -> U32:
-  match s:
-    case "": inherited
-    case "inherit": inherited
-    case "none": V.clear()
-    case "currentcolor": 0
-    case text: V.solid(text)
+def valid(ink: R.Ink) -> Bool:
+  match ink:
+    case R.Solid{c}: (c <= 16777216 : U32)
+    case _: True{}
 
 type Parent is Data:
-  Parent{tag: String, fill: U32, even: Bool}
+  Parent{tag: String, fill: R.Ink, even: Bool}
 
 type Build is Data:
   Build{stack: List<&2,Parent>, layers: List<&2,R.Layer>, left: U32}
   Failed{}
 
-def add(es: Maybe<&2,List<&2,P.Edge>>, view: R.View, +fill: U32, even: Bool, stack: List<&2,Parent>,
+def clear(ink: R.Ink) -> Bool:
+  match ink:
+    case R.Solid{c}: U32.is_eq(c,V.clear())
+    case _: False{}
+
+def add(weight: U32, es: Maybe<&2,List<&2,P.Edge>>, view: R.View, +fill: R.Ink, even: Bool, stack: List<&2,Parent>,
   +layers: List<&2,R.Layer>, +left: U32) -> Build:
   match es:
     case Some{+edges}:
-      +n = U32.from_nat(List.length(&2,P.Edge,edges))
+      +n = (weight * U32.from_nat(List.length(&2,P.Edge,edges)) : U32)
       layer : R.Layer = R.Layer{fill,even,0,R.place(edges,view)}
-      painted = Bool.pick(List<&2,R.Layer>,U32.is_eq(fill,V.clear()),layers,layer <> layers)
+      painted = Bool.pick(List<&2,R.Layer>,clear(fill),layers,layer <> layers)
       Bool.pick(Build,(n <= left : U32),Build{stack,painted,(left - n : U32)},Failed{})
     case _: Failed{}
 
-def element(ok: Bool, tag: String, a: List<&2,D.Attr>, view: R.View, fill: U32, even: Bool,
+def shape(+name: String, a: List<&2,D.Attr>, view: R.View, fill: R.Ink, even: Bool,
+  stack: List<&2,Parent>, layers: List<&2,R.Layer>, left: U32) -> Build:
+  match fill:
+    case R.Hidden{}:
+      ok = List.contains(~String,~String.eq,["rect","circle","ellipse","polygon","path"],name)
+      Bool.pick(Build,ok,Build{stack,layers,left},Failed{})
+    case ink:
+      # Retain the old primitive limit and allow longer compound paths.
+      weight = Bool.pick(U32,String.eq(name,"path"),1,6)
+      add(weight,geometry(name,a),view,ink,even,stack,layers,left)
+
+def element(ok: Bool, tag: String, a: List<&2,D.Attr>, view: R.View, fill: R.Ink, even: Bool,
   stack: List<&2,Parent>, layers: List<&2,R.Layer>, left: U32) -> Build:
   match ok tag:
     case False{} _: Failed{}
     case _ "g": Build{stack,layers,left}
     case _ "title": Build{stack,layers,left}
     case _ "desc": Build{stack,layers,left}
-    case _ name: add(geometry(name,a),view,fill,even,stack,layers,left)
+    case _ name: shape(name,a,view,fill,even,stack,layers,left)
 
-def begin(+tag: String, +a: List<&2,D.Attr>, short: Bool, view: R.View, +parent: Parent,
+def begin(table: Ink.Table, +tag: String, +a: List<&2,D.Attr>, short: Bool, view: R.View, +parent: Parent,
   tail: List<&2,Parent>, layers: List<&2,R.Layer>, left: U32) -> Build:
   Parent{+old,c,odd} = parent
-  +fill = ink(String.to_lower(String.trim(D.attr_go(a,"fill",""))),c)
+  +fill = Ink.fill(table,a,c)
   +rule = D.attr_go(a,"fill-rule","")
   +even = String.eq(rule,"evenodd") || (String.is_empty(rule) && odd)
   +prev : List<&2,Parent> = parent <> tail
   stack = Bool.pick(List<&2,Parent>,short,prev,Parent{tag,fill,even} <> prev)
-  ok = (String.eq(old,"svg") || String.eq(old,"g")) && (fill <= 16777216 : U32) && attributes(a,tag)
+  ok = (String.eq(old,"svg") || String.eq(old,"g")) && valid(fill) && attributes(a,tag)
     && Nat.is_le(List.length(&2,Parent,prev),8n)
   element(ok,tag,a,view,fill,even,stack,layers,left)
 
-def advance(token: K.Tok, st: Build, view: R.View) -> Build:
+def advance(table: Ink.Table, token: K.Tok, st: Build, view: R.View) -> Build:
   match token st:
     case K.TComment{msg} s: s
     case K.TText{raw} Build{Parent{+tag,c,e} <> rest,ls,n}:
@@ -143,19 +160,24 @@ def advance(token: K.Tok, st: Build, view: R.View) -> Build:
       Bool.pick(Build,String.is_empty(String.trim(raw)),Build{[],ls,n},Failed{})
     case K.TEnd{tag} Build{Parent{expected,c,e} <> rest,ls,n}:
       Bool.pick(Build,String.eq(tag,expected),Build{rest,ls,n},Failed{})
-    case K.TStart{tag,a,short} Build{p <> rest,ls,n}: begin(tag,a,short,view,p,rest,ls,n)
+    case K.TStart{tag,a,short} Build{p <> rest,ls,n}: begin(table,tag,a,short,view,p,rest,ls,n)
     case _ _: Failed{}
 
-def walk(n: Nat, xs: List<&2,K.Tok>, state: Build, +view: R.View, key: T.Asset) -> String:
-  match n xs state:
-    case _ Nil{} Build{Nil{},first <> rest,left}: R.render(key,first <> rest)
-    case _ _ Failed{}: ""
-    case 1n+k t <> rest s: walk(k,rest,advance(t,s,view),view,key)
-    case _ _ _: ""
+def walk(n: Nat, xs: List<&2,K.Tok>, state: Build, +view: R.View, key: T.Asset, +table: Ink.Table) -> String:
+  match n xs state table:
+    case _ _ _ Ink.Invalid{}: ""
+    case _ Nil{} Build{Nil{},first <> rest,left} _: R.render(key,first <> rest)
+    case _ _ Failed{} _: ""
+    case 1n+k K.TStart{"style",a,False{}} <> K.TText{s} <> K.TEnd{"style"} <> rest Build{p <> ps,l,r} t:
+      walk(k,rest,Build{p <> ps,l,r},view,key,Ink.sheet(a,s,t))
+    case 1n+k K.TStart{"linearGradient",a,False{}} <> K.TStart{"stop",b,True{}} <> K.TStart{"stop",c,True{}} <> K.TEnd{"linearGradient"} <> rest Build{p <> ps,l,r} t:
+      walk(k,rest,Build{p <> ps,l,r},view,key,Ink.gradient(a,b,c,view,t))
+    case 1n+k x <> rest s +t: walk(k,rest,advance(t,x,s,view),view,key,t)
+    case _ _ _ _: ""
 
-def root(ok: Bool, view: Maybe<&2,R.View>, fill: U32, even: Bool, xs: List<&2,K.Tok>, key: T.Asset) -> String:
+def root(ok: Bool, view: Maybe<&2,R.View>, fill: R.Ink, even: Bool, xs: List<&2,K.Tok>, key: T.Asset) -> String:
   match ok view:
-    case True{} Some{+v}: walk(128n,xs,Build{[Parent{"svg",fill,even}],[],512},v,key)
+    case True{} Some{+v}: walk(128n,xs,Build{[Parent{"svg",fill,even}],[],3072},v,key,Ink.empty())
     case _ _: ""
 
 def start(xs: List<&2,K.Tok>, +key: T.Asset) -> String:
@@ -164,9 +186,9 @@ def start(xs: List<&2,K.Tok>, +key: T.Asset) -> String:
     case K.TText{raw} <> rest: Bool.pick(String,String.is_empty(String.trim(raw)),start(rest,key),"")
     case K.TStart{"svg",+a,False{}} <> rest:
       T.Asset{url,+w,+h,bg} = key
-      +fill = ink(String.to_lower(String.trim(D.attr_go(a,"fill",""))),0)
+      +fill = Ink.fill(Ink.empty(),a,R.Solid{0})
       view = frame(D.attr_go(a,"viewBox",""),a,U32.to_f32(w),U32.to_f32(h))
-      ok = T.valid(w,h) && attributes(a,"svg") && (fill <= 16777216 : U32)
+      ok = T.valid(w,h) && attributes(a,"svg") && valid(fill)
       root(ok,view,fill,String.eq(D.attr_go(a,"fill-rule",""),"evenodd"),rest,key)
     case _: ""
 
@@ -176,5 +198,5 @@ def accept(ok: Bool, key: T.Asset, src: String) -> String:
     case False{}: ""
 
 def decode(key: T.Asset, +src: String) -> String:
-  ok = Nat.is_le(String.length(src),16384n) && Bool.not(String.contains(src,"&") || String.contains(String.to_lower(src),"<!doctype"))
+  ok = Nat.is_le(String.length(src),24576n) && Bool.not(String.contains(src,"&"))
   accept(ok,key,src)

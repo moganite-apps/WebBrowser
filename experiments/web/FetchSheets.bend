@@ -12,15 +12,15 @@ type Step is Data:
   Next{url: U.Abs}
   End{rules: List<&2,C.Rule>}
 
-def css(ok: Bool, response: P.Res) -> Step:
+def css(base: U.Abs, ok: Bool, response: P.Res) -> Step:
   match ok:
-    case True{}: End{C.unsorted(P.text(response))}
+    case True{}: End{C.linked(base,P.text(response))}
     case False{}: End{[]}
 
-def sized(code: U32, +hs: Map<&2,List<&2,String>>, data: P.Body & U32) -> Step:
+def sized(base: U.Abs, code: U32, +hs: Map<&2,List<&2,String>>, data: P.Body & U32) -> Step:
   (body,n) = data
   mime = String.trim(U.abs.fst(U.take_to(String.to_lower(P.header(hs,"content-type")),59)))
-  css(String.eq(mime,"text/css") && (n <= 131072 : U32),P.Res{code,hs,body})
+  css(base,String.eq(mime,"text/css") && (n <= 131072 : U32),P.Res{code,hs,body})
 
 def redirect(dest: Maybe<&2,U.Abs>) -> Step:
   match dest:
@@ -31,7 +31,7 @@ def status(+url: U.Abs, r: P.Res, move: Bool) -> Step:
   match r move:
     case P.Res{code,hs,body} True{}:
       redirect(X.checked(url,A.resolve(url,P.header(hs,"location"))))
-    case P.Res{200,hs,body} _: sized(200,hs,P.length(body))
+    case P.Res{200,hs,body} _: sized(url,200,hs,P.length(body))
     case _ _: End{[]}
 
 def result(url: U.Abs, r: Result<&1,&1,P.Err,P.Res>) -> Step:

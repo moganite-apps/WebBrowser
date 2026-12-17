@@ -73,7 +73,9 @@ def item(s: String) -> Tok:
   match s:
     case SCon{'/',rest}: TEnd{String.trim_end(rest)}
     case SCon{'!',+rest}:
-      Bool.pick(Tok,String.starts_with(rest,"--") && String.ends_with(rest,"--"),TComment{""},Invalid{})
+      # Recognize only this inert legacy marker. Never resolve a DTD.
+      legacy = String.eq(rest,"DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\"")
+      Bool.pick(Tok,legacy || (String.starts_with(rest,"--") && String.ends_with(rest,"--")),TComment{""},Invalid{})
     case SCon{'?',+rest}:
       Bool.pick(Tok,String.starts_with(rest,"xml ") && String.ends_with(rest,"?"),TComment{""},Invalid{})
     case raw: tag(raw,Name{""},"",[])

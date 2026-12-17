@@ -129,11 +129,19 @@ def slot(pair: Reservation) -> T.Slot:
   Reservation{p,item} = pair
   item
 
-def reserve(p: Pen, +s: S.Style, col: Column, fs: F.Fonts, src: String, aw: U32, ah: U32, +to: String, alt: String) -> Reservation:
+# Decorative backgrounds have no alt row. Keep their exact CSS size
+# when it fits the column and the existing image area budget.
+def photo_size(exact: Bool, aw: U32, ah: U32, span: U32, css: U32) -> X.Dims:
+  match exact:
+    case True{}: X.Dims{aw,ah}
+    case False{}: X.dimensions(aw,ah,span,css)
+
+def reserve(p: Pen, +s: S.Style, col: Column, fs: F.Fonts, src: String, +aw: U32, +ah: U32, +to: String, +alt: String) -> Reservation:
   Pen{y,prev,+lines,+boxes,+n,+marks,+fills} = p
   S.Style{fg,+bg,+z,line,bold,a,u,hide,t,r,b,l,i,j,k,o,css,m} = s
   Column{x,+span,left,outer,pt,pb,before,after} = col
-  +dims = X.dimensions(aw,ah,span,css)
+  +decorative = String.is_empty(alt)
+  +dims = photo_size(decorative && T.valid(aw,ah) && (aw <= span : U32),aw,ah,span,css)
   +w = X.width(dims)
   +h = X.height(dims)
   +start = (y + U32.max(before,prev) + pt : U32)
@@ -143,7 +151,7 @@ def reserve(p: Pen, +s: S.Style, col: Column, fs: F.Fonts, src: String, aw: U32,
   links = Bool.pick(List<&2,L.Box>,U32.is_zero(id),boxes,link <> boxes)
   +st = font(s,fs)
   +fh = F.height(st)
-  +show = ((h >= fh) && (w >= z) : U32)
+  +show = Bool.not(decorative) && ((h >= fh) && (w >= z) : U32)
   row : F.Line = F.Line{start,st,String.take(alt,U32.to_nat((w / U32.max(z,1) : U32)))}
   mark : Mark = Mark{start,fh,pos,U32.to_f32(w),fg,0,id,bold}
   pen : Pen = Pen{(start + h + pb : U32),after,Bool.pick(List<&2,F.Line>,show,row <> lines,lines),links,

@@ -4,11 +4,33 @@ import Base
 import ./SvgPath.bend as P
 import ./Photo.bend as T
 
+# A ramp stores a projection in device coordinates. Resolve its transform
+# once per definition. Solid tiles retain the constant-color fast path.
+type Ink is Data:
+  Solid{rgb: U32}
+  Ramp{start: U32, end: U32, x: F32, y: F32, dx: F32, dy: F32}
+  Hidden{}
+
+def byte(a: U32, b: U32, +t: F32) -> U32:
+  l = U32.to_f32((a .&. 255 : U32))
+  r = U32.to_f32((b .&. 255 : U32))
+  F32.to_u32(F32.round((l * (1.0 - t) + r * t : F32)))
+
+def shade(ink: Ink, x: F32, y: F32) -> U32:
+  match ink:
+    case Solid{v}: v
+    case Ramp{+a,+b,l,t,u,v}:
+      +k = F32.max(0.0,F32.min(1.0,((x - l) * u + (y - t) * v : F32)))
+      r = byte((a >> 16n : U32),(b >> 16n : U32),k)
+      g = byte((a >> 8n : U32),(b >> 8n : U32),k)
+      (r * 65536 + g * 256 + byte(a,b,k) : U32)
+    case _: 0
+
 type Layer is Data:
-  Layer{rgb: U32, even: Bool, wind: U32, edges: List<&2,P.Edge>}
+  Layer{rgb: Ink, even: Bool, wind: U32, edges: List<&2,P.Edge>}
 
 type Scene is Data:
-  Scene{base: U32, layers: List<&2,Layer>}
+  Scene{base: Ink, layers: List<&2,Layer>}
 
 type Box is Data:
   Box{x: F32, y: F32, right: F32, bottom: F32}
@@ -27,7 +49,7 @@ def trim(xs: List<&2,P.Edge>, +box: Box, wind: U32, +out: List<&2,P.Edge>) -> U3
       more = Bool.pick(List<&2,P.Edge>,keep,P.Edge{x,y,u,v,dir} <> out,out)
       trim(tail,box,(wind + Bool.pick(U32,cross,dir,0) : U32),more)
 
-def stack(test: U32 & List<&2,P.Edge>, +rgb: U32, even: Bool, lower: Scene) -> Scene:
+def stack(test: U32 & List<&2,P.Edge>, +rgb: Ink, even: Bool, lower: Scene) -> Scene:
   match test lower:
     case Tuple{w,Nil{}} Scene{bg,layers}:
       Bool.pick(Scene,inside(even,w),Scene{rgb,[]},Scene{bg,layers})
@@ -49,9 +71,9 @@ def sample(es: List<&2,P.Edge>, +px: F32, +py: F32, wind: U32) -> U32:
 
 def color(scene: Scene, +x: F32, +y: F32) -> U32:
   match scene:
-    case Scene{bg,Nil{}}: bg
+    case Scene{bg,Nil{}}: shade(bg,x,y)
     case Scene{bg,Layer{rgb,even,wind,es} <> rest}:
-      Bool.pick(U32,inside(even,sample(es,x,y,wind)),rgb,color(Scene{bg,rest},x,y))
+      Bool.pick(U32,inside(even,sample(es,x,y,wind)),shade(rgb,x,y),color(Scene{bg,rest},x,y))
 
 # Composite first at each sample, then average the four RGB triples.
 def channel(a: U32, b: U32, c: U32, d: U32) -> U32:
@@ -71,7 +93,7 @@ def pixel(+scene: Scene, +x: F32, +y: F32) -> Image:
 
 def tile(n: Nat, +scene: Scene, +x: F32, +y: F32, +side: F32) -> Image:
   match n scene:
-    case _ Scene{bg,Nil{}}: Pix{bg}
+    case _ Scene{Solid{bg},Nil{}}: Pix{bg}
     case 0n s: pixel(s,x,y)
     case 1n++k _:
       +d = (side * 0.5 : F32)
@@ -95,4 +117,4 @@ def place(xs: List<&2,P.Edge>, +view: View) -> List<&2,P.Edge>:
 def render(+key: T.Asset, layers: List<&2,Layer>) -> String:
   T.Asset{url,w,h,bg} = key
   +depth = T.side(key)
-  T.pack(tile(depth,Scene{bg,layers},0.0,0.0,U32.to_f32(U32.shln(1,depth))),"")
+  T.pack(tile(depth,Scene{Solid{bg},layers},0.0,0.0,U32.to_f32(U32.shln(1,depth))),"")

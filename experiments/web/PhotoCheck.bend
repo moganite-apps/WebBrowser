@@ -31,7 +31,7 @@ def main() -> IO(Unit):
   png = C.output(T.Asset{"",1,1,0},C.decode("image/png",src))
   do IO<Unit>:
     check(C.budget(512,512) && Bool.not(C.budget(513,512) || C.budget(1025,1) || C.budget(1,0)),"source bounds")
-    check(T.valid(384,256) && Bool.not(T.valid(385,256) || T.valid(1,257)),"slot bounds")
+    check(T.valid(384,256) && T.valid(450,175) && Bool.not(T.valid(385,256) || T.valid(1,257) || T.valid(497,1)),"slot bounds")
     check(T.local("https://site.test/a","https://site.test/b") && Bool.not(T.local("https://site.test/a","http://site.test/b") || T.local("https://site.test/a","https://site.test:8443/b")),"origin")
     check(roundtrip(T.done(T.read(1n,wire))),"pixel order")
     check(absent(T.done(T.read(0n,wire))) && absent(T.done(T.read(1n,wire ++ "."))) && absent(T.done(T.read(2n,"."))),"bad wire")

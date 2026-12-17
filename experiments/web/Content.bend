@@ -89,6 +89,11 @@ def style_of(b: Block) -> S.Style:
 
 def entry(style: Maybe<&2,S.Style>, fields: List<&2,String>) -> Maybe<&2,Block>:
   match style fields:
+    case Some{s} "K" <> +url <> +to <> width <> height <> Nil{}:
+      +w = S.number(width)
+      +h = S.number(height)
+      ok = safe(url) && (String.is_empty(to) || safe(to)) && ((w > 0) && (h > 0) && (w <= 10000) && (h <= 10000) : U32)
+      Bool.pick(Maybe<&2,Block>,ok,Some{Picture{s,url,w,h,to,""}},None{})
     case Some{s} "I" <> +url <> width <> height <> +to <> alt <> Nil{}:
       +w = Maybe.default(&2,U32,U32.read(width),65536)
       +h = Maybe.default(&2,U32,U32.read(height),65536)

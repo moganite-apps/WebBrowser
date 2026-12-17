@@ -16,7 +16,7 @@ The limits are 192 characters per expression, 32 per numeric token and 10 evalua
 
 The IANA control used the 0.15.1 helper with literal replacements for the base-size products (28.8, 22.4, 24 and 19.2 px), page width (1,100 px) and navigation width (225 px). Its 5,692-byte result matched the new helper on the original CSS byte for byte. The previous unmodified result was 4,953 bytes. The control and new rendering matched at 800, 299, 300, 380, 560, 750, 751 and back to 800 px, including all 36 link targets and rectangles. Both layouts passed 32 incremental frames against full repaints. Hacker News kept the same 37,160-byte response and identical PNGs at 380, 560 and 800 px. Both sites' initial previews matched the previous release.
 
-These checks isolate the calculations within this engine. The IANA snapshot still has later homepage-specific rules beyond the sheet budget and an unsupported background logo.
+These checks isolate the calculations within this engine. A [subsequent replay](BACKGROUNDS.md) covers the responsive background logo and later rules in the IANA snapshot.
 
 ## Windowless replay
 
