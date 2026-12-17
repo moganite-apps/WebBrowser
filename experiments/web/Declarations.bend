@@ -1,4 +1,5 @@
 import Base
+import ./Calc.bend as Math
 import ./Variables.bend as X
 import ./GridTemplate.bend as G
 import ./Values.bend as V
@@ -10,6 +11,7 @@ type Prop is Data:
   Columns{template: G.Template, important: Bool}
   Define{binding: X.Binding, important: Bool}
   Use{key: String, expr: X.Expr, important: Bool}
+  Formula{key: String, text: String, important: Bool}
 
 def token(s: String) -> Bool:
   Bool.not(String.is_empty(s))
@@ -222,11 +224,28 @@ def dispatch(key: String, original: String, s: String, i: Bool) -> List<&2,Prop>
 def property(+key: String, s: String, i: Bool) -> List<&2,Prop>:
   dispatch(key,key,s,i)
 
+# Evaluate constants once per rule. Only formulas with references need
+# the matched element's environment. Preserve case in custom names.
+def calculated(s: Maybe<&2,String>, k: String, i: Bool) -> List<&2,Prop>:
+  match s:
+    case Some{v}: property(k,v,i)
+    case _: []
+
+def formula(dynamic_value: Bool, +k: String, s: String, i: Bool) -> List<&2,Prop>:
+  match dynamic_value:
+    case True{}: [Formula{k,s,i}]
+    case False{}: calculated(Math.read(s,k,[]),k,i)
+
+def literal(math: Bool, k: String, +s: String, i: Bool) -> List<&2,Prop>:
+  match math:
+    case True{}: formula(String.contains(String.to_lower(s),"var("),k,s,i)
+    case False{}: property(k,String.to_lower(s),i)
+
 def declaration(defines: Bool, uses: Bool, k: String, +s: String, i: Bool) -> List<&2,Prop>:
   match defines uses:
     case True{} _: [Define{X.Binding{k,X.definition(s)},i}]
     case _ True{}: [Use{String.to_lower(k),X.parse(5n,Some{s},True{}),i}]
-    case _ _: property(String.to_lower(k),String.to_lower(s),i)
+    case _ _: literal(Math.starts(s),String.to_lower(k),s,i)
 
 def read(+k: String, +s: String, i: Bool) -> List<&2,Prop>:
   declaration(X.custom(k),X.function(s),k,s,i)
@@ -262,6 +281,7 @@ def dynamic(xs: List<&2,Prop>) -> Bool:
     case Nil{}: False{}
     case Define{v,i} <> tail: True{}
     case Use{k,e,i} <> tail: True{}
+    case Formula{k,s,i} <> tail: True{}
     case p <> tail: dynamic(tail)
 
 def definitions(xs: List<&2,Prop>, high: List<&2,X.Binding>, normal: List<&2,X.Binding>) -> List<&2,X.Binding>:
@@ -294,15 +314,23 @@ def checked(xs: List<&2,Prop>, k: String, i: Bool) -> List<&2,Prop>:
     case Nil{}: reset(k,i)
     case ps: ps
 
+def substituted(math: Bool, +k: String, v: String, i: Bool) -> List<&2,Prop>:
+  match math:
+    case True{}: calculated(Math.read(v,k,[]),k,i)
+    case False{}: property(k,String.to_lower(v),i)
+
 def typed(s: Maybe<&2,String>, +k: String, +i: Bool) -> List<&2,Prop>:
   match s:
     case None{}: reset(k,i)
-    case Some{v}: checked(property(k,String.to_lower(v),i),k,i)
+    case Some{+v}: checked(substituted(Math.starts(v),k,v,i),k,i)
 
 def resolve(xs: List<&2,Prop>, +env: List<&2,X.Binding>) -> List<&2,Prop>:
   match xs:
     case Nil{}: []
     case Define{v,i} <> rest: resolve(rest,env)
+    case Formula{+k,s,+i} <> rest:
+      ps = checked(calculated(Math.read(s,k,env),k,i),k,i)
+      List.append(&2,Prop,ps,resolve(rest,env))
     case Use{k,expr,i} <> rest:
       ps = typed(X.substitute(expr,env,X.Missing{}),k,i)
       List.append(&2,Prop,ps,resolve(rest,env))
