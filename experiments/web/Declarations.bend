@@ -251,7 +251,7 @@ def reset_image(src: String, color: U32, +i: Bool) -> List<&2,Prop>:
     Prop{"background-position-y",0,i},Prop{"background-width",6000000,i},Prop{"background-height",6000000,i}]
 
 # A single URL, optional no-repeat and a position, optionally followed by
-# a slash and the two dimensions. Never apply a partial multi-layer value.
+# a slash and a keyword or two dimensions. Reject partial multi-layer values.
 def repeat_token(s: String) -> Bool:
   Bool.not(String.eq(String.to_lower(s),"no-repeat"))
 
@@ -275,18 +275,22 @@ def shorthand_url(src: Maybe<&2,String>, xs: List<&2,String>, +i: Bool) -> List<
       mixed(SCon{c,t},String.split(String.to_lower(String.join(parts," ")),'/'),i)
     case _: []
 
-def simple(xs: List<&2,String>, +i: Bool) -> List<&2,Prop>:
-  match xs:
-    case src <> rest:
-      shorthand_url(Bg.read(src),rest,i)
-    case _: []
+def single_url(fuel: Nat, xs: List<&2,String>, +prefix: List<&2,String>, +i: Bool) -> List<&2,Prop>:
+  match fuel xs:
+    case 1n+n +word <> +rest:
+      +src = Bg.read(word)
+      match_url = Bool.not(Maybe.is_none(&2,String,src))
+      Bool.pick(List<&2,Prop>,match_url,
+        shorthand_url(src,List.append(&2,String,List.reverse(&2,String,prefix),rest),i),
+        single_url(n,rest,word <> prefix,i))
+    case _ _: []
 
 def shorthand_image(src: Maybe<&2,String>, +s: String, +i: Bool) -> List<&2,Prop>:
   match src:
     case Some{path}: reset_image(path,V.clear(),i)
     case None{}:
       +rgb = V.color(String.to_lower(s))
-      Bool.pick(List<&2,Prop>,U32.is_eq(rgb,V.invalid()),simple(words(s),i),reset_image("",rgb,i))
+      Bool.pick(List<&2,Prop>,U32.is_eq(rgb,V.invalid()),single_url(7n,words(s),[],i),reset_image("",rgb,i))
 
 def property(key: String, +s: String, i: Bool) -> List<&2,Prop>:
   match key:

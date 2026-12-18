@@ -125,7 +125,7 @@ def stop(+a: List<&2,D.Attr>, pos: String) -> U32:
 
 def ramp(t: Table, +id: String, +a: U32, +b: U32, tr: Transform, view: R.View, axis: List<&2,P.Token>) -> Table:
   match t tr view axis:
-    case Table{rs,+ps} Scale{+sx,+sy,l,u} R.View{x,y,+s} P.Num{+p} <> P.Num{+q} <> P.Num{r} <> P.Num{z} <> Nil{}:
+    case Table{rs,+ps} Scale{+sx,+sy,l,u} R.View{x,y,+s,viewport} P.Num{+p} <> P.Num{+q} <> P.Num{r} <> P.Num{z} <> Nil{}:
       +dx = (r - p : F32)
       +dy = (z - q : F32)
       +len = (dx * dx + dy * dy : F32)

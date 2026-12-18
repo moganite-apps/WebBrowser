@@ -163,7 +163,7 @@ def rich(css: String, parts: List<&2,String>, style: Maybe<&2,S.Style>, +styles:
     case _ _: Invalid{}
 
 def background(opts: String, +url: String, +x: U32, +y: U32, +w: U32, +h: U32) -> Maybe<&2,X.Options>:
-  ok = safe(url) && Bg.valid_axis(x) && Bg.valid_axis(y) && Bg.valid_size(w) && Bg.valid_size(h)
+  ok = safe(url) && Bg.valid_axis(x) && Bg.valid_axis(y) && (Bg.fitted(w,h) || (Bg.valid_size(w) && Bg.valid_size(h)))
   Bool.pick(Maybe<&2,X.Options>,ok,X.with_image(X.parse(opts),Bg.Layer{url,x,y,w,h}),None{})
 
 def record(kind: String, css: String, rest: List<&2,String>, style: Maybe<&2,S.Style>, styles: List<&2,S.Style>) -> Token:

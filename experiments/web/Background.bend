@@ -108,8 +108,21 @@ def extent(s: String) -> U32:
     case "auto": 6000000
     case v: measure(v)
 
+# Like auto, these are outside the length ranges. Keep the keyword
+# atomic across both axes until the decoder knows the intrinsic ratio.
+def cover() -> U32:
+  6000001
+
+def contain() -> U32:
+  6000002
+
+def fitted(+w: U32, +h: U32) -> Bool:
+  U32.is_eq(w,h) && (U32.is_eq(w,cover()) || U32.is_eq(w,contain()))
+
 def dimensions(xs: List<&2,String>) -> U32 & U32:
   match xs:
+    case "cover" <> Nil{}: (cover(),cover())
+    case "contain" <> Nil{}: (contain(),contain())
     case a <> b <> Nil{}: (extent(a),extent(b))
     case "auto" <> Nil{}: (6000000,6000000)
     case _: (V.invalid(),V.invalid())

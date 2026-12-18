@@ -47,9 +47,10 @@ def lookup(xs: List<&2,Entry>, +key: T.Asset) -> Maybe<&2,Entry>:
 def visible(xs: List<&2,T.Slot>, +top: U32, +bottom: U32) -> List<&2,T.Slot>:
   match xs:
     case Nil{}: []
-    case T.Slot{T.Asset{src,w,+h,bg},x,+y} <> tail:
+    case T.Slot{+key,x,+y} <> tail:
       +rest = visible(tail,top,bottom)
-      item : T.Slot = T.Slot{T.Asset{src,w,h,bg},x,y}
+      h = T.height(key)
+      item : T.Slot = T.Slot{key,x,y}
       Bool.pick(List<&2,T.Slot>,((y < bottom) && (y + h > top) : U32),item <> rest,rest)
 
 def next(xs: List<&2,T.Slot>, +cache: List<&2,Entry>) -> Maybe<&2,T.Slot>:
@@ -70,9 +71,8 @@ def keep(xs: List<&2,Entry>, +seen: List<&2,T.Slot>) -> List<&2,Entry>:
       +rest = keep(tail,seen)
       Bool.pick(List<&2,Entry>,uses(seen,k),Entry{k,v} <> rest,rest)
 
-def area(key: T.Asset) -> U32:
-  T.Asset{url,w,h,bg} = key
-  (w * h : U32)
+def area(+key: T.Asset) -> U32:
+  (T.width(key) * T.height(key) : U32)
 
 def fits(xs: List<&2,Entry>, count: U32, pixels: U32) -> Bool:
   match xs:

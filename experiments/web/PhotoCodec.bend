@@ -2,6 +2,7 @@
 import Base
 import ./JpegBlocks.bend as Blocks
 import ./Photo.bend as T
+import ./Aspect.bend as A
 import gralha-png-decode@0.1.0.1/png.bend as P
 import gralha-jpeg-decode@0.1.0.1/jpeg.bend as J
 import gralha-image@0.1.0.1/image.bend as I
@@ -106,26 +107,52 @@ def matte(c: I.Color, +bg: U32) -> U32:
   (byte(r,m,(bg >> 16n : U32)) * 65536 + byte(g,m,(bg >> 8n : U32)) * 256 + byte(b,m,bg) : U32)
 
 type Fit is Data:
-  Fit{w: U32, h: U32, x: U32, y: U32, dw: U32, dh: U32, pixels: Source, bg: U32}
+  Fit{w: U32, h: U32, x: U32, y: U32, dw: U32, dh: U32, pixels: Source, bg: U32,
+    left: U32, top: U32, right: U32, bottom: U32}
 
 def fit(+w: U32, +h: U32, bg: U32, img: Picture) -> Fit:
   Picture{+iw,+ih,px} = img
   +dw = U32.max(1,U32.min(w,(h * iw / U32.max(1,ih) : U32)))
   +dh = U32.max(1,U32.min(h,(w * ih / U32.max(1,iw) : U32)))
-  Fit{iw,ih,((w - dw) / 2 : U32),((h - dh) / 2 : U32),dw,dh,choose((dw * dh > iw * ih : U32),iw,ih,px),bg}
+  +l = ((w - dw) / 2 : U32)
+  +t = ((h - dh) / 2 : U32)
+  Fit{iw,ih,l,t,dw,dh,choose((dw * dh > iw * ih : U32),iw,ih,px),bg,l,t,(l + dw : U32),(t + dh : U32)}
+
+# The origin may be negative. Store its translation modulo 2^32 for
+# sampling, but do intersection tests only against clipped coordinates.
+def start(v: F32) -> U32:
+  F32.to_u32(F32.max(0.0,v))
+
+def region(rect: A.Rect, +key: T.Asset, +iw: U32, +ih: U32, px: Source) -> Fit:
+  A.Rect{x,y,+w,+h} = rect
+  +a = F32.floor((x + 0.5 : F32))
+  +b = F32.floor((y + 0.5 : F32))
+  +l = U32.min(T.width(key),start(a))
+  +t = U32.min(T.height(key),start(b))
+  +r = U32.min(T.width(key),start((a + w : F32)))
+  +end = U32.min(T.height(key),start((b + h : F32)))
+  dx = (start(a) - start((0.0 - a : F32)) : U32)
+  dy = (start(b) - start((0.0 - b : F32)) : U32)
+  expand = ((r - l) * (end - t) > iw * ih : U32)
+  Fit{iw,ih,dx,dy,F32.to_u32(w),F32.to_u32(h),choose(expand,iw,ih,px),T.matte(key),l,t,r,end}
+
+def proportional(+key: T.Asset, pic: Picture) -> Fit:
+  Picture{+iw,+ih,px} = pic
+  area = A.place(key,U32.to_f32(iw),U32.to_f32(ih),True{})
+  region(area,key,iw,ih,px)
 
 def sample(f: Fit, x: U32, y: U32) -> Image:
-  Fit{+w,+h,l,t,+dw,+dh,px,bg} = f
+  Fit{+w,+h,l,t,+dw,+dh,px,bg,a,b,r,end} = f
   sx = (((x - l) * 2 + 1) * w / (2 * dw) : U32)
   sy = (((y - t) * 2 + 1) * h / (2 * dh) : U32)
   Pix{matte(color(px,w,h,sx,sy),bg)}
 
 def touches(f: Fit, +x: U32, +y: U32, +s: U32) -> Bool:
-  Fit{w,h,+l,+t,dw,dh,px,bg} = f
-  ((x < l + dw) && (y < t + dh) && (x + s > l) && (y + s > t) : U32)
+  Fit{w,h,dx,dy,dw,dh,px,bg,l,t,r,end} = f
+  ((x < r) && (y < end) && (x + s > l) && (y + s > t) : U32)
 
 def blank(f: Fit) -> Image:
-  Fit{w,h,l,t,dw,dh,px,bg} = f
+  Fit{w,h,l,t,dw,dh,px,bg,a,b,r,end} = f
   Pix{bg}
 
 def tile(n: Nat, +f: Fit, +x: U32, +y: U32, show: Bool) -> Image:
@@ -142,5 +169,9 @@ def tile(n: Nat, +f: Fit, +x: U32, +y: U32, show: Bool) -> Image:
 def output(+key: T.Asset, img: Picture) -> String:
   match key img:
     case _ Picture{0,h,p}: ""
+    case _ Picture{w,0,p}: ""
     case T.Asset{url,w,h,bg} pic:
       T.pack(tile(T.side(key),fit(w,h,bg,pic),0,0,True{}),"")
+    case T.Fitted{url,w,h,bg,mode,x,y,em} pic:
+      +f = proportional(key,pic)
+      T.pack(tile(T.side(key),f,0,0,touches(f,0,0,U32.max(w,h))),"")

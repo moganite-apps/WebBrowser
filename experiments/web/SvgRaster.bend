@@ -105,16 +105,29 @@ def tile(n: Nat, +scene: Scene, +x: F32, +y: F32, +side: F32) -> Image:
         tile(k,clip(scene,Box{x,b,r,v}),x,b,d),tile(k,clip(scene,Box{r,b,u,v}),r,b,d))
 
 type View is Data:
-  View{left: F32, top: F32, scale: F32}
+  View{left: F32, top: F32, scale: F32, viewport: Box}
 
 def place(xs: List<&2,P.Edge>, +view: View) -> List<&2,P.Edge>:
   match xs:
     case Nil{}: []
     case P.Edge{x,y,u,v,dir} <> tail:
-      View{+l,+t,+s} = view
+      View{+l,+t,+s,viewport} = view
       P.Edge{(l + x * s : F32),(t + y * s : F32),(l + u * s : F32),(t + v * s : F32),dir} <> place(tail,view)
 
-def render(+key: T.Asset, layers: List<&2,Layer>) -> String:
-  T.Asset{url,w,h,bg} = key
+# The initial odd winding paints the matte *outside* the viewport.
+# Clip in the same four-sample pass as the paths so overflow cannot
+# leak into contain's margins or the unused part of the transfer tree.
+def bounded(key: T.Asset, view: View, layers: List<&2,Layer>) -> List<&2,Layer>:
+  match key view:
+    case T.Asset{url,w,h,bg} _: layers
+    case T.Fitted{url,+w,+h,bg,mode,x,y,em} View{dx,dy,s,Box{a,b,c,d}}:
+      +l = F32.clamp(a,0.0,U32.to_f32(w))
+      +t = F32.clamp(b,0.0,U32.to_f32(h))
+      +r = F32.clamp(c,0.0,U32.to_f32(w))
+      +end = F32.clamp(d,0.0,U32.to_f32(h))
+      Layer{Solid{bg},True{},1,[P.Edge{l,t,l,end,4294967295},P.Edge{r,t,r,end,1}]} <> layers
+
+def render(+key: T.Asset, view: View, layers: List<&2,Layer>) -> String:
   +depth = T.side(key)
-  T.pack(tile(depth,Scene{Solid{bg},layers},0.0,0.0,U32.to_f32(U32.shln(1,depth))),"")
+  stack = bounded(key,view,layers)
+  T.pack(tile(depth,Scene{Solid{T.matte(key)},stack},0.0,0.0,U32.to_f32(U32.shln(1,depth))),"")

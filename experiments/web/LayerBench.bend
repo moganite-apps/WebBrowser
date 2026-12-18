@@ -1,6 +1,9 @@
 # Windowless two-image fixture, responsive site check and saved layout replay.
 import Base
 import ./BackgroundCheck.bend as Prior
+import ./Photo.bend as T
+import ./PhotoScrollCheck.bend as Photos
+import ./StyleBench.bend as Draw
 import ./SvgReplay.bend as Replay
 import ./MediaBench.bend as M
 import ./ImageCheck.bend as I
@@ -45,8 +48,45 @@ def local(url: String, +fs: F.Fonts) -> IO(Unit):
     PNG.Png.save("build/layer/guide.png",Test.pixels(M.paint(ready,fs,544)),2048,1088,1120)
     IO.print("PASS two real local SVG requests, integrated paint and capture")
 
+def fitted(xs: List<&2,T.Slot>, cover: Bool) -> Bool:
+  match xs:
+    case T.Slot{T.Fitted{url,320,180,bg,mode,3005000,3005000,em},x,y} <> Nil{}:
+      U32.is_eq(Bool.to_u32(mode),Bool.to_u32(cover))
+    case _: False{}
+
+# Keep the URL and box size fixed while only the media rule changes.
+def responsive_html() -> String:
+  "<style>header{width:320px;height:180px;background:no-repeat center / CoNtAiN url(serra.svg);"
+    ++ "background-size:cover 20px}@media (min-width:1001px){header{background-size:COVER}}</style>"
+    ++ "<body><header><a href='/trail'>Map</a></header>" ++ Draw.paragraphs(18n,"A") ++ "</body>"
+
+def resize(+s: B.State, +cfg: B.Config, mode: Bool, rev: U32) -> IO(B.State):
+  +b = B.resized(s,cfg)
+  do IO<B.State>:
+    +next : B.State <- I.wait(1200n,B.pending(b),b,cfg)
+    Q.assert(fitted(I.slots(next),mode) && U32.is_eq(I.revision(next),rev),"responsive mode or cache")
+    Q.assert(M.same_links(L.links(I.layout(b)),L.links(I.layout(next))),"image shifted links")
+    return next
+
+def responsive(url: String, +fs: F.Fonts) -> IO(Unit):
+  +cfg = Prior.site_config(fs,800)
+  do IO<Unit>:
+    typed : B.State <- Test.batch([Text{url},Key{13,True{}}],B.initial(cfg),cfg)
+    s : B.State <- Test.wait(2000n,typed,cfg)
+    +a : B.State <- resize(s,cfg,False{},1)
+    b : B.State <- resize(a,Prior.site_config(fs,1001),True{},2)
+    c : B.State <- resize(b,cfg,False{},2)
+    Q.assert(M.same_links(L.links(I.layout(a)),L.links(I.layout(c))),"round trip changed links")
+    Photos.sample(a,fs,1600,1120,2,Photos.roundtrip(14.0))
+    IO.print("PASS responsive size, mixed case, invalid pair, cache, links and 32 frames")
+
 def run(args: List<String>) -> IO(Unit):
   match args:
+    case _ <> "fluid" <> Nil{}: IO.write(responsive_html())
+    case _ <> "responsive" <> url <> Nil{}:
+      do IO<Unit>:
+        fs : F.Fonts <- F.prepared("build/reader/")
+        responsive(url,fs)
     case _ <> "html" <> Nil{}: IO.write(example())
     case _ <> "serra" <> Nil{}: IO.write(mountains())
     case _ <> "rosa" <> Nil{}: IO.write(compass())
@@ -62,7 +102,7 @@ def run(args: List<String>) -> IO(Unit):
       do IO<Unit>:
         fs : F.Fonts <- F.prepared("build/reader/")
         Replay.saved(Bool.pick(String,String.eq(name,"current"),"current","prior"),fs,String.eq(mode,"dump"))
-    case _: IO.die(Unit,1,"expected html, serra, rosa, local URL, site URL or prior/current dump/time")
+    case _: IO.die(Unit,1,"expected fluid, responsive URL, html, serra, rosa, local URL, site URL or prior/current dump/time")
 
 def main() -> IO(Unit):
   do IO<Unit>:

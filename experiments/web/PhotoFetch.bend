@@ -7,6 +7,7 @@ import bend-kit-url@0.4.1.0/url.bend as U
 import bend-kit-bytes@0.3.3.3/bytes.bend as Bytes
 import ./Address.bend as A
 import ./Photo.bend as T
+import ./Background.bend as Bg
 import ./PhotoCodec.bend as C
 import ./Svg.bend as Svg
 
@@ -115,14 +116,28 @@ def start(eligible: Bool, key: T.Asset, to: Maybe<&2,U.Abs>) -> IO(Unit):
     case True{} Some{dest}: fetch(3n,key,Next{dest})
     case _ _: IO.pure(Unit,Unit{})
 
+def fitted(+url: String, w: U32, h: U32, bg: U32, +mode: String, +x: U32, +y: U32, +em: U32, eligible: Bool) -> IO(Unit):
+  +cover = String.eq(mode,"cover")
+  ok = eligible && (cover || String.eq(mode,"contain")) && Bg.valid_axis(x) && Bg.valid_axis(y)
+    && ((em >= 1) && (em <= 96) : U32)
+  start(ok,T.Fitted{url,w,h,bg,cover,x,y,em},A.address(url))
+
+def variant(fields: List<&2,String>, +url: String, w: U32, h: U32, bg: U32, eligible: Bool) -> IO(Unit):
+  match fields:
+    case Nil{}: start(eligible,T.Asset{url,w,h,bg},A.address(url))
+    case mode <> x <> y <> em <> Nil{}:
+      fitted(url,w,h,bg,mode,Maybe.default(&2,U32,U32.read(x),4294967295),
+        Maybe.default(&2,U32,U32.read(y),4294967295),Maybe.default(&2,U32,U32.read(em),0),eligible)
+    case _: IO.pure(Unit,Unit{})
+
 def request(xs: List<&2,String>) -> IO(Unit):
   match xs:
-    case page <> +url <> width <> height <> color <> Nil{}:
+    case page <> +url <> width <> height <> color <> fields:
       +w = Maybe.default(&2,U32,U32.read(width),0)
       +h = Maybe.default(&2,U32,U32.read(height),0)
       +bg = Maybe.default(&2,U32,U32.read(color),16777216)
       ok = T.valid(w,h) && (bg < 16777216 : U32) && T.local(page,url)
-      start(ok,T.Asset{url,w,h,bg},A.address(url))
+      variant(fields,url,w,h,bg,ok)
     case _: IO.pure(Unit,Unit{})
 
 def input(pair: File & Result<&1,&1,U32 & String,String>) -> IO(Unit):
@@ -135,5 +150,5 @@ def input(pair: File & Result<&1,&1,U32 & String,String>) -> IO(Unit):
 def main() -> IO(Unit):
   do IO<Unit>:
     f : File <- IO.try(File,File.open("/dev/stdin","r"))
-    pair : File & Result<&1,&1,U32 & String,String> <- File.read(f,4160)
+    pair : File & Result<&1,&1,U32 & String,String> <- File.read(f,4200)
     input(pair)

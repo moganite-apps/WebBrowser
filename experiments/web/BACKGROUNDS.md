@@ -2,7 +2,7 @@
 
 [Stage 3](../../vision.txt) now paints the logo on the [IANA home page](https://www.iana.org/). The saved sheet selects a 128 × 50 mark at widths up to and including 1,000 CSS px and a 450 × 175 version above that. Neither the site nor either filename is special to the renderer.
 
-For text, links, positioning and clipping in 0.18.0, see [backgrounds behind content](UNDERLAY.md).
+For text, links, positioning and clipping in 0.18.0, see [backgrounds behind content](UNDERLAY.md). Version 0.19.0 adds [proportional sizing with `cover` and `contain`](ASPECT.md).
 
 ## What ships in 0.17.0
 

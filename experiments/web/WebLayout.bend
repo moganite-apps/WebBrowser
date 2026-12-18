@@ -287,14 +287,25 @@ def clipped(a: Cut, b: Cut, k: T.Asset, x: U32, y: U32, +under: List<&2,Fill>) -
   keep = ((w > 0) && (h > 0) && (w + h > 2) : U32)
   Bool.pick(List<&2,Fill>,keep,Texture{k,(x + l : U32),(y + t : U32),w,h,s,v} <> under,under)
 
-def surface(layer: Bg.Layer, s: S.Style, x: U32, y: U32, +w: U32, +h: U32, +under: List<&2,Fill>) -> List<&2,Fill>:
-  match layer s:
-    case Bg.Layer{src,dx,dy,sw,sh} S.Style{fg,bg,+em,line,bold,align,u,hide,t,r,b,l,i,j,k,o,a,m}:
+def picture(fitted: Bool, src: String, dx: U32, dy: U32, sw: U32, sh: U32, +em: U32, bg: U32,
+  x: U32, y: U32, +w: U32, +h: U32, +under: List<&2,Fill>) -> List<&2,Fill>:
+  match fitted:
+    case True{}:
+      # Reserve only the destination, even if cover will crop a panorama.
+      key : T.Asset = T.Fitted{src,w,h,bg,U32.is_eq(sw,Bg.cover()),dx,dy,em}
+      ok = T.valid(w,h) && (w + h > 2 : U32)
+      Bool.pick(List<&2,Fill>,ok,Texture{key,x,y,w,h,0,0} <> under,under)
+    case False{}:
       +iw = size(sw,em,w,0)
       +ih = size(sh,em,h,0)
       asset : T.Asset = T.Asset{src,iw,ih,bg}
       out = clipped(axis(dx,w,iw,em),axis(dy,h,ih,em),asset,x,y,under)
       Bool.pick(List<&2,Fill>,T.valid(iw,ih),out,under)
+
+def surface(layer: Bg.Layer, s: S.Style, x: U32, y: U32, +w: U32, +h: U32, +under: List<&2,Fill>) -> List<&2,Fill>:
+  match layer s:
+    case Bg.Layer{src,dx,dy,+sw,+sh} S.Style{fg,bg,em,line,bold,align,u,hide,t,r,b,l,i,j,k,o,a,m}:
+      picture(Bg.fitted(sw,sh),src,dx,dy,sw,sh,em,bg,x,y,w,h,under)
     case _ _: under
 
 def backdrop(node: C.Block, x: U32, y: U32, w: U32, h: U32, under: List<&2,Fill>) -> List<&2,Fill>:

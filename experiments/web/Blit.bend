@@ -87,7 +87,9 @@ type Bitmap is Data:
   Bitmap{pixels: Image, px: U32, py: U32}
 
 def prepare(+k: T.Asset, x: U32, y: U32, src: Image) -> Bitmap:
-  T.Asset{url,w,h,bg} = k
+  w = T.width(k)
+  h = T.height(k)
+  bg = T.matte(k)
   +px = (x % 16 : U32)
   +py = ((L.bar() + y) % 16 : U32)
   b : Bounds = Bounds{px,py,(px + w : U32),(py + h : U32),0,U32.shln(1,T.side(k)),src,0,0}
